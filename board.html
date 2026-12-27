@@ -14,7 +14,7 @@
 <main>
 <section><div><h1>Доска задач</h1><p>Всего задач — {{.Total}} · Завершено — {{len (index .Groups .Done)}}</p></div>
 <div><button class="add" onclick="openColumn()">＋ Колонка</button>
-<button onclick="openTask(0)">＋ Новая задача</button></div></section>
+<button onclick="openTask({{index .Order 0}})">＋ Новая задача</button></div></section>
 <div class="board">
 {{range $i := .Order}}
 {{$name := index $.Columns $i}}
@@ -48,7 +48,7 @@
 {{range $key,$label := labels}}
 <label class="tag {{$key}}"><input type="checkbox" name="labels" value="{{$key}}">{{$label}}</label>
 {{end}}</div></fieldset>
-<footer><button type="button" class="add" onclick="this.closest('dialog').close()">Отмена</button><button type="submit">Создать</button></footer>
+<footer><button type="button" class="add" onclick="this.closest('dialog').close()">Отмена</button><button type="submit">Создать</button><button class="danger" name="action" value="delete" formnovalidate hidden onclick="return confirm('Удалить задачу без возможности восстановления?')">Удалить</button></footer>
 </form></dialog>
 <dialog id="project" aria-labelledby="project-title"><form action="/projects" method="post">
 <h2 id="project-title">Новый проект</h2>
@@ -61,17 +61,22 @@
 <input type="hidden" name="id">
 <label>Название колонки<input autofocus required pattern=".*\S.*" maxlength="50" name="name" placeholder="Например, На проверке"></label>
 <small id="column-hint"></small>
-<footer><button type="button" class="add" onclick="this.closest('dialog').close()">Отмена</button><button>Сохранить</button></footer>
+<footer><button type="button" class="add" onclick="this.closest('dialog').close()">Отмена</button><button type="submit">Сохранить</button><button class="danger" name="action" value="delete" formnovalidate hidden onclick="return confirm('Удалить пустую колонку? Последняя колонка будет считаться завершённой.')">Удалить</button></footer>
 </form></dialog>
 <script>
 function openColumn(id){
  const dialog = document.getElementById('column')
  const input = dialog.querySelector('[name=name]')
  const editing = id !== undefined
+ dialog.querySelector('.danger').hidden = !editing
  dialog.querySelector('h2').textContent = editing ? 'Переименовать колонку' : 'Новая колонка'
  dialog.querySelector('[name=id]').value = id ?? ''
  input.value = editing ? document.querySelector('#column-'+id+' b').textContent : ''
  dialog.querySelector('small').textContent = id === {{.Done}} ? 'Задачи здесь по-прежнему будут считаться завершёнными.' : ''
+ if(editing && (document.querySelector('#column-'+id+' .task') || document.querySelectorAll('article').length===1)){
+   dialog.querySelector('.danger').hidden=true
+   dialog.querySelector('small').textContent=document.querySelectorAll('article').length===1 ? 'Для удаления добавь другую колонку.' : 'Для удаления перенеси все задачи в другую колонку.'
+ }
  input.oninput = () => {
    const duplicate = Array.from(document.querySelectorAll('article h2 b')).some(el =>
      el.closest('article').id !== 'column-'+id && el.textContent.toLowerCase() === input.value.trim().toLowerCase())
@@ -86,6 +91,7 @@ function openTask(index, task){
  const form = dialog.querySelector('form')
  const base = '/projects/' + {{.Current}} + '/tasks'
  form.action = task ? base + '/' + task.ID + '/edit' : base
+ dialog.querySelector('.danger').hidden = !task
  dialog.querySelector('h2').textContent = task ? 'Задача № ' + task.ID : 'Новая задача'
  form.querySelector('[type=submit]').textContent = task ? 'Сохранить' : 'Создать'
  form.elements.title.value = task?.Title ?? ''

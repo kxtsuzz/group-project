@@ -63,4 +63,7 @@ label {display:block;margin-top:16px;font-size:14px}
 input,textarea,select {display:block;width:100%;margin-top:6px;border:1px solid #cbd1de;background:white;color:inherit}
 .task select {width:auto;max-width:100%;margin-top:14px;font-size:14px;padding:5px;cursor:pointer}
 footer {justify-content:flex-end;margin-top:24px}
+footer {flex-wrap:wrap}
+.danger {order:-1;margin-right:auto;background:#ffe3e8;color:#a21c3a}
+.danger:hover {background:#a21c3a;color:white}
 @media(max-width:800px){.board{grid-template-columns:1fr}section{flex-wrap:wrap}main{margin-top:24px}}

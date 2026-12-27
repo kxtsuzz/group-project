@@ -115,14 +115,21 @@ func (s *Workspace) handle(w http.ResponseWriter, r *http.Request) {
 	tasks := append([]Task(nil), b.tasks...)
 	s.mu.Unlock()
 	order := make([]int, 0, len(columns))
-	for id := range columns {
-		if id != doneID {
+	for id, name := range columns {
+		if id != doneID && name != "" {
 			order = append(order, id)
 		}
 	}
-	order = append(order, doneID)
+	if columns[doneID] != "" {
+		order = append(order, doneID)
+	}
 	groups := make([][]Task, len(columns))
+	total := 0
 	for _, task := range tasks {
+		if task.ID == 0 {
+			continue
+		}
+		total++
 		groups[task.Column] = append(groups[task.Column], task)
 	}
 	w.Header().Set("Cache-Control", "no-store")
@@ -134,7 +141,7 @@ func (s *Workspace) handle(w http.ResponseWriter, r *http.Request) {
 		Current int
 		Order   []int
 		Done    int
-	}{columns, groups, len(tasks), names, i, order, doneID}); err != nil {
+	}{columns, groups, total, names, i, order, order[len(order)-1]}); err != nil {
 		log.Print(err)
 	}
 }
@@ -153,27 +160,45 @@ func save(path string, value any) error {
 func (b *Board) changeColumn(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 4096)
 	name := strings.TrimSpace(r.PostFormValue("name"))
-	if name == "" || utf8.RuneCountInString(name) > 50 {
+	remove := r.PostForm.Get("action") == "delete"
+	if !remove && (name == "" || utf8.RuneCountInString(name) > 50) {
 		http.Error(w, "Введи название от 1 до 50 символов", 400)
 		return
 	}
 	id := len(b.columns)
 	if raw := r.PostForm.Get("id"); raw != "" {
 		n, err := strconv.Atoi(raw)
-		if err != nil || n < 0 || n >= len(b.columns) {
+		if err != nil || n < 0 || n >= len(b.columns) || b.columns[n] == "" {
 			http.Error(w, "Колонка не найдена", 404)
 			return
 		}
 		id = n
 	}
 	for i, n := range b.columns {
-		if i != id && strings.EqualFold(name, n) {
+		if !remove && i != id && strings.EqualFold(name, n) {
 			http.Error(w, "На доске уже есть колонка с таким названием", 409)
 			return
 		}
 	}
 	next := append([]string(nil), b.columns...)
-	if id == len(next) {
+	if remove {
+		if id == len(next) {
+			http.Error(w, "Укажи колонку", 400)
+			return
+		}
+		for _, t := range b.tasks {
+			if t.ID != 0 && t.Column == id {
+				http.Error(w, "Сначала перенеси задачи в другую колонку", 409)
+				return
+			}
+		}
+		// Не переиспользуем номера колонок из старых вкладок.
+		next[id] = ""
+		if strings.Join(next, "") == "" {
+			http.Error(w, "Оставь хотя бы одну колонку", 409)
+			return
+		}
+	} else if id == len(next) {
 		next = append(next, name)
 	} else {
 		next[id] = name
@@ -184,6 +209,10 @@ func (b *Board) changeColumn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	b.columns = next
+	if remove {
+		http.Redirect(w, r, "/projects/"+r.PathValue("project"), 303)
+		return
+	}
 	http.Redirect(w, r, "/projects/"+r.PathValue("project")+"#column-"+strconv.Itoa(id), 303)
 }
 
@@ -194,7 +223,7 @@ func (b *Board) change(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	col, err := strconv.Atoi(r.PostForm.Get("column"))
-	if err != nil || col < 0 || col >= len(b.columns) {
+	if err != nil || col < 0 || col >= len(b.columns) || b.columns[col] == "" {
 		http.Error(w, "Выбери колонку", 400)
 		return
 	}
@@ -202,12 +231,19 @@ func (b *Board) change(w http.ResponseWriter, r *http.Request) {
 	id := len(next) + 1
 	if raw := r.PathValue("id"); raw != "" {
 		id, err = strconv.Atoi(raw)
-		if err != nil || id < 1 || id > len(next) {
+		if err != nil || id < 1 || id > len(next) || next[id-1].ID == 0 {
 			http.Error(w, "Задача не найдена", 404)
 			return
 		}
 	}
-	if strings.HasSuffix(r.URL.Path, "/move") {
+	remove := r.PostForm.Get("action") == "delete"
+	if remove {
+		if id > len(next) {
+			http.Error(w, "Задача не найдена", 404)
+			return
+		}
+		next[id-1] = Task{}
+	} else if strings.HasSuffix(r.URL.Path, "/move") {
 		next[id-1].Column = col
 	} else {
 		title := strings.TrimSpace(r.PostForm.Get("title"))
@@ -243,6 +279,10 @@ func (b *Board) change(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	b.tasks = next
+	if remove {
+		http.Redirect(w, r, "/projects/"+r.PathValue("project"), 303)
+		return
+	}
 	http.Redirect(w, r, "/projects/"+r.PathValue("project")+"#task-"+strconv.Itoa(id), http.StatusSeeOther)
 }
 
@@ -262,7 +302,7 @@ func main() {
 	for i, name := range names {
 		b := newBoard(name, i)
 		if raw, err := os.ReadFile(b.path + ".columns.json"); err == nil {
-			if json.Unmarshal(raw, &b.columns) != nil || len(b.columns) <= doneID {
+			if json.Unmarshal(raw, &b.columns) != nil || len(b.columns) <= doneID || strings.Join(b.columns, "") == "" {
 				log.Fatal("Проверьте колонки доски ", i)
 			}
 		} else if !os.IsNotExist(err) {
@@ -274,7 +314,10 @@ func main() {
 				log.Fatal(err)
 			}
 			for i, t := range b.tasks {
-				if t.ID != i+1 || t.Column < 0 || t.Column >= len(b.columns) {
+				if t.ID == 0 {
+					continue
+				}
+				if t.ID != i+1 || t.Column < 0 || t.Column >= len(b.columns) || b.columns[t.Column] == "" {
 					log.Fatal("Проверьте данные доски")
 				}
 			}
