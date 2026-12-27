@@ -1,3 +1,7 @@
+header {flex-wrap:wrap}
+nav {display:flex;align-items:center;gap:8px;max-width:100%}
+nav select {min-width:0;max-width:320px;margin:0;font-size:15px}
+nav button {white-space:nowrap;font-size:14px}
 * {box-sizing:border-box}
 body {margin:0;color:#20283c;background:#fafbfe;font:16px/1.5 "Segoe UI",sans-serif}
 header,section,footer,strong,h2 {display:flex;align-items:center;gap:12px}

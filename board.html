@@ -2,9 +2,15 @@
 <html lang="ru">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TaskCloud — Доска задач</title>
+<title>{{index .Names .Current}} — TaskCloud</title>
 <link rel="stylesheet" href="/board.css">
-<header><strong><i></i> TaskCloud</strong><small>Мой проект</small></header>
+<header><strong><i></i> TaskCloud</strong>
+<nav aria-label="Проекты">
+<select aria-label="Текущий проект" onchange="location.assign(this.value)">
+{{range $id,$name := .Names}}<option value="/projects/{{$id}}" {{if eq $id $.Current}}selected{{end}}>{{$name}}</option>{{end}}
+</select>
+<button class="add" onclick="document.getElementById('project').showModal()">＋ Новый проект</button>
+</nav></header>
 <main>
 <section><div><h1>Доска задач</h1><p>Всего задач — {{.Total}} · Завершено — {{len (index .Groups 2)}}</p></div>
 <button onclick="openTask(0)">＋ Новая задача</button></section>
@@ -15,7 +21,7 @@
 <div class="task">
 <small>№ {{.ID}}</small><h3>{{.Title}}</h3>
 {{if .Description}}<p>{{.Description}}</p>{{end}}
-<form action="/tasks/{{.ID}}/move" method="post">
+<form action="/projects/{{$.Current}}/tasks/{{.ID}}/move" method="post">
 <select name="column" aria-label="Колонка задачи {{.Title}}" onchange="this.form.requestSubmit()">
 {{range $j,$label := $.Columns}}<option value="{{$j}}" {{if eq $i $j}}selected{{end}}>{{$label}}</option>{{end}}
 </select></form></div>
@@ -23,16 +29,22 @@
 <button class="add" onclick="openTask({{$i}})">＋ Добавить задачу</button>
 </article>{{end}}
 </div></main>
-<dialog aria-labelledby="heading"><form action="/tasks" method="post">
+<dialog id="task" aria-labelledby="heading"><form action="/projects/{{.Current}}/tasks" method="post">
 <h2 id="heading">Новая задача</h2>
 <label>Название<input autofocus required pattern=".*\S.*" maxlength="120" name="title" placeholder="Например, собрать команду"></label>
 <label>Описание<textarea name="description" rows="4" maxlength="1500"></textarea></label>
 <label>Колонка<select name="column">{{range $i,$name := .Columns}}<option value="{{$i}}">{{$name}}</option>{{end}}</select></label>
 <footer><button type="button" class="add" onclick="this.closest('dialog').close()">Отмена</button><button>Создать</button></footer>
 </form></dialog>
+<dialog id="project" aria-labelledby="project-title"><form action="/projects" method="post">
+<h2 id="project-title">Новый проект</h2>
+<label>Название проекта<input autofocus required pattern=".*\S.*" maxlength="70" name="name" placeholder="Например, Учёба"></label>
+<small>Если такое название уже есть, откроется существующий проект.</small>
+<footer><button type="button" class="add" onclick="this.closest('dialog').close()">Отмена</button><button>Создать</button></footer>
+</form></dialog>
 <script>
 function openTask(index){
- const dialog = document.querySelector('dialog')
+ const dialog = document.getElementById('task')
  dialog.querySelector('select').selectedIndex = index
  dialog.showModal()
 }

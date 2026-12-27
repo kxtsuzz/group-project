@@ -12,7 +12,7 @@ import (
 	"unicode/utf8"
 )
 
-const path = "data/board.json"
+const registry = "data/projects.json"
 
 type Task struct {
 	ID                 int
@@ -24,14 +24,74 @@ var columns = []string{"К выполнению", "В работе", "Готов
 var page = template.Must(template.ParseFiles("board.html"))
 
 type Board struct {
-	mu    sync.Mutex
+	name  string
+	path  string
 	tasks []Task
 }
 
-func (b *Board) show(w http.ResponseWriter, r *http.Request) {
-	b.mu.Lock()
+type Workspace struct {
+	mu     sync.Mutex
+	boards []*Board
+}
+
+func (s *Workspace) names() []string {
+	names := make([]string, len(s.boards))
+	for i, b := range s.boards {
+		names[i] = b.name
+	}
+	return names
+}
+
+func (s *Workspace) create(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 4096)
+	name := strings.TrimSpace(r.PostFormValue("name"))
+	if name == "" || utf8.RuneCountInString(name) > 70 {
+		http.Error(w, "Введи название от 1 до 70 символов", 400)
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	names := s.names()
+	for i, n := range names {
+		if strings.EqualFold(name, n) {
+			http.Redirect(w, r, "/projects/"+strconv.Itoa(i), 303)
+			return
+		}
+	}
+	id := strconv.Itoa(len(names))
+	if err := save(registry, append(names, name)); err != nil {
+		log.Print(err)
+		http.Error(w, "Не удалось сохранить проект", 500)
+		return
+	}
+	s.boards = append(s.boards, &Board{name: name, path: boardPath(len(names))})
+	http.Redirect(w, r, "/projects/"+id, 303)
+}
+
+func boardPath(i int) string {
+	if i == 0 {
+		return "data/board.json"
+	}
+	return "data/board-" + strconv.Itoa(i) + ".json"
+}
+
+func (s *Workspace) handle(w http.ResponseWriter, r *http.Request) {
+	i, err := strconv.Atoi(r.PathValue("project"))
+	s.mu.Lock()
+	if err != nil || i < 0 || i >= len(s.boards) {
+		s.mu.Unlock()
+		http.NotFound(w, r)
+		return
+	}
+	b := s.boards[i]
+	if r.Method == "POST" {
+		defer s.mu.Unlock()
+		b.change(w, r)
+		return
+	}
+	names := s.names()
 	tasks := append([]Task(nil), b.tasks...)
-	b.mu.Unlock()
+	s.mu.Unlock()
 	groups := make([][]Task, len(columns))
 	for _, task := range tasks {
 		groups[task.Column] = append(groups[task.Column], task)
@@ -41,13 +101,15 @@ func (b *Board) show(w http.ResponseWriter, r *http.Request) {
 		Columns []string
 		Groups  [][]Task
 		Total   int
-	}{columns, groups, len(tasks)}); err != nil {
+		Names   []string
+		Current int
+	}{columns, groups, len(tasks), names, i}); err != nil {
 		log.Print(err)
 	}
 }
 
-func save(tasks []Task) error {
-	data, err := json.MarshalIndent(tasks, "", "  ")
+func save(path string, value any) error {
+	data, err := json.MarshalIndent(value, "", "  ")
 	if err != nil {
 		return err
 	}
@@ -68,10 +130,8 @@ func (b *Board) change(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Выбери колонку", 400)
 		return
 	}
-	b.mu.Lock()
-	defer b.mu.Unlock()
 	next := append([]Task(nil), b.tasks...)
-	if r.URL.Path == "/tasks" {
+	if r.PathValue("id") == "" {
 		title := strings.TrimSpace(r.PostForm.Get("title"))
 		desc := strings.TrimSpace(r.PostForm.Get("description"))
 		if title == "" || utf8.RuneCountInString(title) > 120 || utf8.RuneCountInString(desc) > 1500 {
@@ -87,37 +147,51 @@ func (b *Board) change(w http.ResponseWriter, r *http.Request) {
 		}
 		next[id-1].Column = col
 	}
-	if err := save(next); err != nil {
+	if err := save(b.path, next); err != nil {
 		log.Print(err)
 		http.Error(w, "Не удалось сохранить доску", 500)
 		return
 	}
 	b.tasks = next
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	http.Redirect(w, r, "/projects/"+r.PathValue("project"), http.StatusSeeOther)
 }
 
 func main() {
 	if err := os.MkdirAll("data", 0700); err != nil {
 		log.Fatal(err)
 	}
-	b := new(Board)
-	data, err := os.ReadFile(path)
-	if err == nil {
-		if err = json.Unmarshal(data, &b.tasks); err != nil {
-			log.Fatal(err)
-		}
-		for i, t := range b.tasks {
-			if t.ID != i+1 || t.Column < 0 || t.Column >= len(columns) {
-				log.Fatal("Проверьте данные доски")
-			}
+	s := new(Workspace)
+	names := []string{"Мой проект"}
+	if raw, err := os.ReadFile(registry); err == nil {
+		if json.Unmarshal(raw, &names) != nil || len(names) == 0 {
+			log.Fatal("Проверьте список проектов")
 		}
 	} else if !os.IsNotExist(err) {
 		log.Fatal(err)
 	}
-	http.HandleFunc("GET /{$}", b.show)
+	for i, name := range names {
+		b := &Board{name: name, path: boardPath(i)}
+		data, err := os.ReadFile(b.path)
+		if err == nil {
+			if err = json.Unmarshal(data, &b.tasks); err != nil {
+				log.Fatal(err)
+			}
+			for i, t := range b.tasks {
+				if t.ID != i+1 || t.Column < 0 || t.Column >= len(columns) {
+					log.Fatal("Проверьте данные доски")
+				}
+			}
+		} else if !os.IsNotExist(err) {
+			log.Fatal(err)
+		}
+		s.boards = append(s.boards, b)
+	}
+	http.Handle("GET /{$}", http.RedirectHandler("/projects/0", 302))
+	http.HandleFunc("GET /projects/{project}", s.handle)
+	http.HandleFunc("POST /projects", s.create)
 	http.HandleFunc("GET /board.css", func(w http.ResponseWriter, r *http.Request) { http.ServeFile(w, r, "board.css") })
-	http.HandleFunc("POST /tasks", b.change)
-	http.HandleFunc("POST /tasks/{id}/move", b.change)
+	http.HandleFunc("POST /projects/{project}/tasks", s.handle)
+	http.HandleFunc("POST /projects/{project}/tasks/{id}/move", s.handle)
 	log.Println("http://127.0.0.1:8787")
 	log.Fatal(http.ListenAndServe("127.0.0.1:8787", http.DefaultServeMux))
 }
