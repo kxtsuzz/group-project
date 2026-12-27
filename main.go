@@ -93,14 +93,8 @@ func boardPath(i int) string {
 	return "board-" + strconv.Itoa(i) + ".json"
 }
 
-func (s *Workspace) handle(w http.ResponseWriter, r *http.Request) {
-	i, err := strconv.Atoi(r.PathValue("project"))
+func (s *Workspace) handle(w http.ResponseWriter, r *http.Request, i int, account string, names map[string]string, rights access) {
 	s.mu.Lock()
-	if err != nil || i < 0 || i >= len(s.boards) {
-		s.mu.Unlock()
-		http.NotFound(w, r)
-		return
-	}
 	b := s.boards[i]
 	if r.Method == "POST" {
 		defer s.mu.Unlock()
@@ -111,7 +105,6 @@ func (s *Workspace) handle(w http.ResponseWriter, r *http.Request) {
 		b.change(w, r)
 		return
 	}
-	names := s.names()
 	columns := b.columns
 	tasks := append([]Task(nil), b.tasks...)
 	s.mu.Unlock()
@@ -138,12 +131,13 @@ func (s *Workspace) handle(w http.ResponseWriter, r *http.Request) {
 		Columns []string
 		Groups  [][]Task
 		Total   int
-		Names   []string
-		Current int
+		Names   map[string]string
+		Current string
 		Order   []int
 		Done    int
 		Account string
-	}{columns, groups, total, names, i, order, order[len(order)-1], s.account}); err != nil {
+		Rights  access
+	}{columns, groups, total, names, r.PathValue("project"), order, order[len(order)-1], account, rights}); err != nil {
 		log.Print(err)
 	}
 }

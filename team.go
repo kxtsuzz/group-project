@@ -1,0 +1,262 @@
+package main
+
+import (
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"html/template"
+	"maps"
+	"net/http"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+)
+
+const (
+	owner    = "Владелец"
+	admin    = "Администратор"
+	editor   = "Участник"
+	viewer   = "Наблюдатель"
+	teamFile = "data/teams.json"
+)
+
+type member struct{ Name, Role string }
+type invitation struct {
+	Role, Issuer string
+	Expires      time.Time
+}
+type team struct {
+	Name    string
+	Members map[string]member
+	Links   map[string]invitation
+}
+type access struct {
+	Role         string
+	Manage, Edit bool
+}
+
+func permissions(role string) access {
+	manage := role == owner || role == admin
+	return access{role, manage, manage || role == editor}
+}
+func canAssign(actor, role string) bool {
+	return permissions(actor).Manage && (role == editor || role == viewer || (actor == owner && role == admin))
+}
+func (s *Workspace) user() string {
+	if s.account == "" {
+		return ""
+	}
+	return strings.TrimSuffix(strings.TrimPrefix(s.dir, "data/users/"), "/")
+}
+func (s *Workspace) key(i int) string {
+	if s.account == "" {
+		return strconv.Itoa(i)
+	}
+	return s.user() + "-" + strconv.Itoa(i)
+}
+
+// Caller holds a.mu. Resolve membership against the current session on every request.
+func (a *auth) resolve(s *Workspace, key string) (*Workspace, int, team) {
+	uid := s.user()
+	t := a.teams[key]
+	target := s
+	raw := key
+	if uid != "" {
+		who, index, ok := strings.Cut(key, "-")
+		if !ok {
+			return nil, 0, team{}
+		}
+		raw = index
+		if who != uid {
+			if t.Members[uid].Role == "" || t.Members[who].Role != owner {
+				return nil, 0, team{}
+			}
+			target = a.spaces[who]
+			if target == nil {
+				var err error
+				target, err = loadWorkspace("data/users/"+who+"/", t.Members[who].Name)
+				if err != nil {
+					return nil, 0, team{}
+				}
+				a.spaces[who] = target
+			}
+		}
+	}
+	i, err := strconv.Atoi(raw)
+	if err != nil || i < 0 || i >= len(target.boards) || target.key(i) != key {
+		return nil, 0, team{}
+	}
+	if t.Members == nil {
+		t = team{target.boards[i].name, map[string]member{uid: {s.account, owner}}, map[string]invitation{}}
+	}
+	return target, i, t
+}
+
+func (a *auth) projects(s *Workspace) map[string]string {
+	result := map[string]string{}
+	for i, b := range s.boards {
+		result[s.key(i)] = b.name
+	}
+	for key, t := range a.teams {
+		m := t.Members[s.user()]
+		if m.Role != "" && m.Role != owner {
+			result[key] = t.Name + " · общий"
+		}
+	}
+	return result
+}
+
+func loadTeams() map[string]team {
+	teams := map[string]team{}
+	raw, err := os.ReadFile(teamFile)
+	if os.IsNotExist(err) {
+		return teams
+	}
+	if err != nil || json.Unmarshal(raw, &teams) != nil || teams == nil {
+		panic("Не удалось открыть список участников")
+	}
+	return teams
+}
+
+// Copy before editing so a failed write cannot change permissions in memory.
+func (t team) clone() team {
+	t.Members = maps.Clone(t.Members)
+	t.Links = maps.Clone(t.Links)
+	return t
+}
+func (a *auth) persist(w http.ResponseWriter, key string, t team) bool {
+	next := maps.Clone(a.teams)
+	next[key] = t
+	if save(teamFile, next) != nil {
+		http.Error(w, "Не удалось сохранить доступ", 500)
+		return false
+	}
+	a.teams = next
+	return true
+}
+func digest(token string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(token))) }
+
+var teamPage = template.Must(template.New("team.html").Funcs(template.FuncMap{"canAssign": canAssign}).ParseFiles("team.html"))
+var joinPage = template.Must(template.ParseFiles("join.html"))
+
+func (a *auth) manage(w http.ResponseWriter, r *http.Request, s *Workspace, key string, t team) {
+	uid := s.user()
+	actor := t.Members[uid].Role
+	deny := func() { http.Error(w, "Недостаточно прав", 403) }
+	if uid == "" {
+		deny()
+		return
+	}
+	link := ""
+	if r.Method == "POST" {
+		if !permissions(actor).Manage {
+			deny()
+			return
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, 4096)
+		if r.ParseForm() != nil {
+			http.Error(w, "Ошибка формы", 400)
+			return
+		}
+		t = t.clone()
+		role := r.PostForm.Get("role")
+		id := r.PostForm.Get("target")
+		switch r.PostForm.Get("action") {
+		case "invite":
+			if !canAssign(actor, role) {
+				deny()
+				return
+			}
+			token := randomID()
+			t.Links[digest(token)] = invitation{role, uid, time.Now().Add(24 * time.Hour)}
+			link = baseURL + "/join/" + token
+		case "revoke":
+			if !canAssign(actor, t.Links[id].Role) {
+				deny()
+				return
+			}
+			delete(t.Links, id)
+		case "role", "remove":
+			m := t.Members[id]
+			if !canAssign(actor, m.Role) {
+				deny()
+				return
+			}
+			if r.PostForm.Get("action") == "remove" {
+				delete(t.Members, id)
+			} else {
+				if !canAssign(actor, role) {
+					deny()
+					return
+				}
+				m.Role = role
+				t.Members[id] = m
+			}
+			if !permissions(t.Members[id].Role).Manage {
+				for hash, v := range t.Links {
+					if v.Issuer == id {
+						delete(t.Links, hash)
+					}
+				}
+			}
+		default:
+			http.Error(w, "Неизвестное действие", 400)
+			return
+		}
+		if !a.persist(w, key, t) {
+			return
+		}
+		if link == "" {
+			http.Redirect(w, r, r.URL.Path, 303)
+			return
+		}
+	}
+	active := map[string]invitation{}
+	for hash, v := range t.Links {
+		if time.Now().Before(v.Expires) && canAssign(actor, v.Role) {
+			active[hash] = v
+		}
+	}
+	teamPage.Execute(w, struct {
+		Name, Key, Role, Link string
+		Manage                bool
+		Members               map[string]member
+		Links                 map[string]invitation
+	}{t.Name, key, actor, link, permissions(actor).Manage, t.Members, active})
+}
+
+func (a *auth) join(w http.ResponseWriter, r *http.Request) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	hash := digest(r.PathValue("token"))
+	s := a.sessions[readCookie(r, "session_id")].space
+	for key, t := range a.teams {
+		v, ok := t.Links[hash]
+		if !ok || !time.Now().Before(v.Expires) || !canAssign(t.Members[v.Issuer].Role, v.Role) {
+			continue
+		}
+		if s == nil {
+			cookie(w, "join_pending", r.PathValue("token"), 600)
+			http.Redirect(w, r, "/login", 303)
+			return
+		}
+		cookie(w, "join_pending", "", -1)
+		if t.Members[s.user()].Role != "" {
+			http.Redirect(w, r, "/projects/"+key, 303)
+			return
+		}
+		if r.Method == "POST" {
+			t = t.clone()
+			t.Members[s.user()] = member{s.account, v.Role}
+			delete(t.Links, hash)
+			if a.persist(w, key, t) {
+				http.Redirect(w, r, "/projects/"+key, 303)
+			}
+			return
+		}
+		joinPage.Execute(w, struct{ Name, Role, Account, Issuer string }{t.Name, v.Role, s.account, t.Members[v.Issuer].Name})
+		return
+	}
+	http.Error(w, "Ссылка использована, отменена или устарела. Попроси новое приглашение.", 410)
+}

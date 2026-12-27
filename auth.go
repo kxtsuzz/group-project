@@ -13,6 +13,8 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -29,6 +31,7 @@ type session struct {
 	expires time.Time
 }
 type auth struct {
+	teams    map[string]team
 	mu       sync.Mutex
 	pending  map[string]pendingLogin
 	sessions map[string]session
@@ -62,6 +65,11 @@ func newAuth() *auth {
 	}
 	a := &auth{pending: make(map[string]pendingLogin), sessions: make(map[string]session), spaces: map[string]*Workspace{"local": local}, login: template.Must(template.ParseFiles("login.html"))}
 	http.HandleFunc("GET /login", a.showLogin)
+	a.teams = loadTeams()
+	http.HandleFunc("GET /join/{token}", a.join)
+	http.HandleFunc("POST /join/{token}", a.join)
+	http.HandleFunc("GET /projects/{project}/team", a.board)
+	http.HandleFunc("POST /projects/{project}/team", a.board)
 	http.HandleFunc("GET /auth/login", a.start)
 	http.HandleFunc("GET /oauth2/callback/{provider}", a.callback)
 	http.HandleFunc("POST /logout", a.logout)
@@ -105,10 +113,10 @@ func (a *auth) board(w http.ResponseWriter, r *http.Request) {
 	sid := readCookie(r, "session_id")
 	a.mu.Lock()
 	space := a.spaces["local"]
+	defer a.mu.Unlock()
 	if sid != "" {
 		space = a.sessions[sid].space
 	}
-	a.mu.Unlock()
 	if space == nil {
 		cookie(w, "session_id", "", -1)
 		http.Redirect(w, r, "/login", 303)
@@ -118,7 +126,26 @@ func (a *auth) board(w http.ResponseWriter, r *http.Request) {
 		space.create(w, r)
 		return
 	}
-	space.handle(w, r)
+	key := r.PathValue("project")
+	if i, err := strconv.Atoi(key); space.account != "" && err == nil && i >= 0 && i < len(space.boards) && r.Method == "GET" {
+		http.Redirect(w, r, "/projects/"+space.key(i), 302)
+		return
+	}
+	target, i, t := a.resolve(space, key)
+	if target == nil {
+		http.Error(w, "Нет доступа к проекту", 403)
+		return
+	}
+	if strings.HasSuffix(r.URL.Path, "/team") {
+		a.manage(w, r, space, key, t)
+		return
+	}
+	rights := permissions(t.Members[space.user()].Role)
+	if r.Method == "POST" && (!rights.Edit || strings.HasSuffix(r.URL.Path, "/columns") && !rights.Manage) {
+		http.Error(w, "Недостаточно прав для изменения проекта", 403)
+		return
+	}
+	target.handle(w, r, i, space.account, a.projects(space), rights)
 }
 
 func (a *auth) showLogin(w http.ResponseWriter, r *http.Request) {
@@ -195,6 +222,13 @@ func (a *auth) callback(w http.ResponseWriter, r *http.Request) {
 	delete(a.sessions, readCookie(r, "session_id"))
 	a.sessions[sid] = session{space, time.Now().Add(12 * time.Hour)}
 	cookie(w, "session_id", sid, 43200)
+	if token := readCookie(r, "join_pending"); len(token) == 43 {
+		if _, err := base64.RawURLEncoding.DecodeString(token); err == nil {
+			cookie(w, "join_pending", "", -1)
+			http.Redirect(w, r, "/join/"+token, 303)
+			return
+		}
+	}
 	http.Redirect(w, r, "/projects/0", 303)
 }
 
@@ -232,5 +266,6 @@ func (a *auth) logout(w http.ResponseWriter, r *http.Request) {
 	a.mu.Unlock()
 	cookie(w, "session_id", "", -1)
 	cookie(w, "auth_session_id", "", -1)
+	cookie(w, "join_pending", "", -1)
 	http.Redirect(w, r, "/login", 303)
 }

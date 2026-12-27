@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Команда — TaskCloud</title><link rel="stylesheet" href="/board.css?v=6">
+<header><strong><i></i> TaskCloud</strong><a href="/projects/{{.Key}}">← К доске</a></header>
+<main class="team"><small>Команда проекта · Ваша роль — {{.Role}}</small><h1>{{.Name}}</h1>
+{{if .Manage}}
+<div class="task">
+<h2>Пригласить в проект</h2>
+<form method="post" class="member">
+<select aria-label="Роль приглашённого" name="role"><option>Участник</option><option>Наблюдатель</option>{{if eq .Role "Владелец"}}<option>Администратор</option>{{end}}</select>
+<button name="action" value="invite">Создать ссылку</button>
+</form>
+<p>Одно приглашение действует 24 часа для одного аккаунта. В локальной версии открой ссылку на этом компьютере в другом браузере или приватном окне.</p>
+{{if .Link}}
+<label>Скопируй ссылку до ухода со страницы<input id="url" readonly value="{{.Link}}" onclick="this.select()"></label>
+<button class="copy" type="button" onclick="copyInvite(this)">Скопировать</button>
+<script>
+async function copyInvite(button){
+ const input=document.getElementById('url')
+ input.select()
+ try{await navigator.clipboard.writeText(input.value);button.textContent='Скопировано'}
+ catch{button.textContent='Нажми Ctrl+C'}
+}
+history.replaceState(null,'',location.pathname)
+</script>
+{{end}}
+</div>{{end}}
+<div class="task"><h2>Команда <span>{{len .Members}}</span></h2>
+{{range $id,$m:=.Members}}
+<form class="member" method="post">
+<b>{{$m.Name}}</b>
+{{if canAssign $.Role $m.Role}}
+<input type="hidden" name="target" value="{{$id}}">
+<select name="role" aria-label="Роль {{$m.Name}}">
+<option {{if eq $m.Role "Участник"}}selected{{end}}>Участник</option>
+<option {{if eq $m.Role "Наблюдатель"}}selected{{end}}>Наблюдатель</option>
+{{if eq $.Role "Владелец"}}<option {{if eq $m.Role "Администратор"}}selected{{end}}>Администратор</option>{{end}}
+</select>
+<button name="action" value="role">Сохранить</button>
+<button class="danger" name="action" value="remove" onclick="return confirm('Закрыть доступ этому пользователю?')">Исключить</button>
+{{else}}<small>{{$m.Role}}</small>{{end}}
+</form>{{end}}</div>
+{{if .Links}}<div class="task"><h2>Активные приглашения</h2>
+{{range $key,$v:=.Links}}<form class="member" method="post">
+<input type="hidden" name="target" value="{{$key}}">
+<b>{{$v.Role}}</b><small>до {{$v.Expires.Format "02.01.2006 15:04:05"}}</small>
+<button name="action" value="revoke" class="add">Отозвать</button></form>{{end}}</div>{{end}}
+</main></html>
