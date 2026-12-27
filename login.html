@@ -1,16 +1,16 @@
 <!doctype html>
-<html lang="ru"><meta charset="utf-8">
+<html lang="{{.UI.Language}}"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Вход — TaskCloud</title>
-<link rel="stylesheet" href="/board.css?v=5">
+<title>{{$.UI.T "Вход"}} — TaskCloud</title>
+<link rel="stylesheet" href="/board.css?v=7">
 <header><strong><i></i> TaskCloud</strong></header>
 <main style="max-width:440px">
-<h1>Вход в TaskCloud</h1>
-<p>У каждого аккаунта свои проекты. Старые доски доступны в локальном режиме.</p>
-{{if .Failed}}<p role="alert" style="color:#a21c3a">Вход не завершён. Начни заново и подтверди доступ к профилю.</p>{{end}}
+<h1>{{$.UI.T "Вход в"}} TaskCloud</h1>
+<p>{{$.UI.T "У каждого аккаунта свои проекты. Старые доски доступны в локальном режиме"}}.</p>
+{{if .Failed}}<p role="alert" style="color:#a21c3a">{{$.UI.T "Вход не завершён. Начни заново и подтверди доступ к профилю"}}.</p>{{end}}
 <form action="/auth/login" method="get" style="display:grid;gap:14px;margin:24px 0">
-{{if .GitHub}}<button name="type" value="github">Войти через GitHub</button>{{else}}<small>GitHub пока не подключён</small>{{end}}
-{{if .Yandex}}<button name="type" value="yandex">Войти через Яндекс ID</button>{{else}}<small>Яндекс ID пока не подключён</small>{{end}}
+{{if .GitHub}}<button name="type" value="github">{{$.UI.T "Войти через"}} GitHub</button>{{else}}<small>GitHub {{$.UI.T "пока не подключён"}}</small>{{end}}
+{{if .Yandex}}<button name="type" value="yandex">{{$.UI.T "Войти через Яндекс"}} ID</button>{{else}}<small>{{$.UI.T "Яндекс"}} ID {{$.UI.T "пока не подключён"}}</small>{{end}}
 </form>
-<a href="/projects/0">Вернуться к доске</a>
+<a href="/projects/0">{{$.UI.T "Вернуться к доске"}}</a>
 </main></html>
