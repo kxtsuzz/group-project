@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{index .Names .Current}} — TaskCloud</title>
-<link rel="stylesheet" href="/board.css">
+<link rel="stylesheet" href="/board.css?v=4">
 <header><strong><i></i> TaskCloud</strong>
 <nav aria-label="Проекты">
 <select aria-label="Текущий проект" onchange="location.assign(this.value)">
@@ -21,9 +21,13 @@
 <article id="column-{{$i}}"><h2><b>{{$name}}</b> <span>{{len (index $.Groups $i)}}</span>
 <button type="button" class="add rename" aria-label="Переименовать колонку {{$name}}" title="Переименовать" onclick="openColumn({{$i}})">✎</button></h2>
 {{range index $.Groups $i}}
-<div class="task">
-<small>№ {{.ID}}</small><h3>{{.Title}}</h3>
+<div class="task" id="task-{{.ID}}">
+<div class="task-head"><small>№ {{.ID}}</small>
+<button type="button" class="add edit" aria-label="Изменить задачу № {{.ID}}" onclick="openTask({{$i}}, {{.}})">✎ Изменить</button></div>
+<h3>{{.Title}}</h3>
 {{if .Description}}<p>{{.Description}}</p>{{end}}
+{{if .Labels}}<div class="tags">{{range .Labels}}<span class="tag {{.}}">{{index labels .}}</span>{{end}}</div>{{end}}
+{{if .Due}}<time datetime="{{.Due}}" data-done="{{eq $i $.Done}}">Срок — {{.Due}}</time>{{end}}
 <form action="/projects/{{$.Current}}/tasks/{{.ID}}/move" method="post">
 <select name="column" aria-label="Колонка задачи {{.Title}}" onchange="this.form.requestSubmit()">
 {{range $j := $.Order}}<option value="{{$j}}" {{if eq $i $j}}selected{{end}}>{{index $.Columns $j}}</option>{{end}}
@@ -36,8 +40,15 @@
 <h2 id="heading">Новая задача</h2>
 <label>Название<input autofocus required pattern=".*\S.*" maxlength="120" name="title" placeholder="Например, собрать команду"></label>
 <label>Описание<textarea name="description" rows="4" maxlength="1500"></textarea></label>
+<div class="task-fields">
 <label>Колонка<select name="column">{{range $i := .Order}}<option value="{{$i}}">{{index $.Columns $i}}</option>{{end}}</select></label>
-<footer><button type="button" class="add" onclick="this.closest('dialog').close()">Отмена</button><button>Создать</button></footer>
+<label>Срок выполнения<input type="date" name="due" min="0001-01-01" max="9999-12-31"></label>
+</div>
+<fieldset><legend>Метки</legend><div class="tags">
+{{range $key,$label := labels}}
+<label class="tag {{$key}}"><input type="checkbox" name="labels" value="{{$key}}">{{$label}}</label>
+{{end}}</div></fieldset>
+<footer><button type="button" class="add" onclick="this.closest('dialog').close()">Отмена</button><button type="submit">Создать</button></footer>
 </form></dialog>
 <dialog id="project" aria-labelledby="project-title"><form action="/projects" method="post">
 <h2 id="project-title">Новый проект</h2>
@@ -70,9 +81,35 @@ function openColumn(id){
  dialog.showModal()
  input.select()
 }
-function openTask(index){
+function openTask(index, task){
  const dialog = document.getElementById('task')
- dialog.querySelector('select').value = String(index)
+ const form = dialog.querySelector('form')
+ const base = '/projects/' + {{.Current}} + '/tasks'
+ form.action = task ? base + '/' + task.ID + '/edit' : base
+ dialog.querySelector('h2').textContent = task ? 'Задача № ' + task.ID : 'Новая задача'
+ form.querySelector('[type=submit]').textContent = task ? 'Сохранить' : 'Создать'
+ form.elements.title.value = task?.Title ?? ''
+ form.elements.description.value = task?.Description ?? ''
+ form.elements.column.value = String(index)
+ form.elements.due.value = task?.Due ?? ''
+ for (const box of form.querySelectorAll('[name=labels]')) {
+   box.checked = task?.Labels?.includes(box.value) ?? false
+ }
  dialog.showModal()
 }
+function refreshDates(){
+ const now = new Date()
+ const today = [now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-')
+ for (const el of document.querySelectorAll('time[datetime]')){
+   const active = el.dataset.done !== 'true'
+   const late = active && el.dateTime < today
+   const dueToday = active && el.dateTime === today
+   el.classList.toggle('late', late)
+   el.classList.toggle('today', dueToday)
+   const date = el.dateTime.split('-').reverse().join('.')
+   el.textContent = (late ? 'Просрочено' : dueToday ? 'Сегодня' : 'Срок') + ' · ' + date
+ }
+}
+refreshDates()
+setInterval(refreshDates,60000)
 </script></html>

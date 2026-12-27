@@ -23,6 +23,29 @@ span {background:#fff;border-radius:8px;font-size:14px;padding:1px 8px}
 .task,.empty {margin-top:16px;padding:18px;border-radius:12px;overflow-wrap:anywhere}
 .task {background:white;box-shadow:0 2px 6px #20283c0c}
 .task p {white-space:pre-wrap;margin:8px 0}
+.task {scroll-margin:32px}
+.task-head {display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+.task-head .edit {margin:0;width:auto;font-size:13px;padding:4px 8px;color:#5546ce}
+.task-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0 12px}
+.task-fields label {min-width:0}
+#task {width:min(500px,94%)}
+#task textarea {resize:vertical;min-height:70px}
+#task fieldset {border:0;padding:0;margin:16px 0 0;min-width:0}
+#task legend {padding:0;font-size:14px}
+.tags {display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.tag {display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border-radius:7px;font-size:13px;font-weight:600}
+.urgent {background:#ffe3e8;color:#a21c3a}
+.bug {background:#ffead8;color:#943b06}
+.idea {background:#fff3bb;color:#795500}
+.design {background:#ede5ff;color:#6035ad}
+.code {background:#dcecff;color:#164e99}
+.review {background:#d6f5ee;color:#006458}
+label.tag {cursor:pointer;margin:0;padding:6px 9px}
+label.tag:has(:checked) {box-shadow:inset 0 0 0 1.5px currentColor}
+.tag input {width:15px;height:15px;margin:0;accent-color:currentColor}
+time {display:block;margin-top:10px;font-size:13px;color:#52617d}
+time.late {color:#b31439;font-weight:600}
+time.today {color:#915500;font-weight:600}
 .empty {text-align:center;border:1px dashed #c0c8d8;padding:40px 10px}
 button,input,textarea,select {font:inherit;border-radius:9px;padding:10px 14px}
 button {border:none;background:#5546ce;color:white;cursor:pointer;font-weight:600}
