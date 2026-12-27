@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 	"unicode/utf8"
 )
 
@@ -18,6 +19,13 @@ type Task struct {
 	ID                 int
 	Title, Description string
 	Column             int
+	Due                string
+	Labels             []string
+}
+
+var labels = map[string]string{
+	"urgent": "Срочно", "bug": "Ошибка", "idea": "Идея",
+	"design": "Дизайн", "code": "Разработка", "review": "Проверка",
 }
 
 // Существующие карточки используют ID 2 для завершённых задач.
@@ -27,7 +35,9 @@ func newBoard(name string, i int) *Board {
 	return &Board{name: name, path: boardPath(i), columns: []string{"К выполнению", "В работе", "Готово"}}
 }
 
-var page = template.Must(template.ParseFiles("board.html"))
+var page = template.Must(template.New("board.html").Funcs(template.FuncMap{
+	"labels": func() map[string]string { return labels },
+}).ParseFiles("board.html"))
 
 type Board struct {
 	columns []string
@@ -189,21 +199,43 @@ func (b *Board) change(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	next := append([]Task(nil), b.tasks...)
-	if r.PathValue("id") == "" {
+	id := len(next) + 1
+	if raw := r.PathValue("id"); raw != "" {
+		id, err = strconv.Atoi(raw)
+		if err != nil || id < 1 || id > len(next) {
+			http.Error(w, "Задача не найдена", 404)
+			return
+		}
+	}
+	if strings.HasSuffix(r.URL.Path, "/move") {
+		next[id-1].Column = col
+	} else {
 		title := strings.TrimSpace(r.PostForm.Get("title"))
 		desc := strings.TrimSpace(r.PostForm.Get("description"))
 		if title == "" || utf8.RuneCountInString(title) > 120 || utf8.RuneCountInString(desc) > 1500 {
 			http.Error(w, "Проверь название и описание", 400)
 			return
 		}
-		next = append(next, Task{len(next) + 1, title, desc, col})
-	} else {
-		id, err := strconv.Atoi(r.PathValue("id"))
-		if err != nil || id < 1 || id > len(next) {
-			http.Error(w, "Задача не найдена", 404)
+		due := r.PostForm.Get("due")
+		if day, err := time.Parse(time.DateOnly, due); due != "" && (err != nil || day.Year() < 1) {
+			http.Error(w, "Проверь дату выполнения", 400)
 			return
 		}
-		next[id-1].Column = col
+		task := Task{ID: id, Title: title, Description: desc, Column: col, Due: due}
+		seen := make(map[string]bool)
+		for _, key := range r.PostForm["labels"] {
+			if _, ok := labels[key]; !ok || seen[key] {
+				http.Error(w, "Проверь выбранные метки", 400)
+				return
+			}
+			seen[key] = true
+			task.Labels = append(task.Labels, key)
+		}
+		if id > len(next) {
+			next = append(next, task)
+		} else {
+			next[id-1] = task
+		}
 	}
 	if err := save(b.path, next); err != nil {
 		log.Print(err)
@@ -211,7 +243,7 @@ func (b *Board) change(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	b.tasks = next
-	http.Redirect(w, r, "/projects/"+r.PathValue("project"), http.StatusSeeOther)
+	http.Redirect(w, r, "/projects/"+r.PathValue("project")+"#task-"+strconv.Itoa(id), http.StatusSeeOther)
 }
 
 func main() {
@@ -257,6 +289,7 @@ func main() {
 	http.HandleFunc("POST /projects/{project}/columns", s.handle)
 	http.HandleFunc("GET /board.css", func(w http.ResponseWriter, r *http.Request) { http.ServeFile(w, r, "board.css") })
 	http.HandleFunc("POST /projects/{project}/tasks", s.handle)
+	http.HandleFunc("POST /projects/{project}/tasks/{id}/edit", s.handle)
 	http.HandleFunc("POST /projects/{project}/tasks/{id}/move", s.handle)
 	log.Println("http://127.0.0.1:8787")
 	log.Fatal(http.ListenAndServe("127.0.0.1:8787", http.DefaultServeMux))
