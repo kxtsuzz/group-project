@@ -29,6 +29,10 @@ button {border:none;background:#5546ce;color:white;cursor:pointer;font-weight:60
 button:hover {background:#4034ab}
 .add {background:transparent;color:#4f5871}
 article .add {margin-top:12px;width:100%}
+article h2 b {overflow-wrap:anywhere;min-width:0}
+article h2:before {flex-shrink:0}
+article .rename {margin:0 0 0 auto;padding:2px 6px;width:auto;font-size:19px}
+article:target {outline:2px solid #8375f2}
 .add:hover {background:#dfe3ef}
 dialog {width:min(440px,94%);border:0;border-radius:18px;padding:26px;color:inherit}
 dialog::backdrop {background:#10193966}

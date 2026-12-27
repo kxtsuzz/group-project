@@ -12,20 +12,23 @@
 <button class="add" onclick="document.getElementById('project').showModal()">＋ Новый проект</button>
 </nav></header>
 <main>
-<section><div><h1>Доска задач</h1><p>Всего задач — {{.Total}} · Завершено — {{len (index .Groups 2)}}</p></div>
-<button onclick="openTask(0)">＋ Новая задача</button></section>
+<section><div><h1>Доска задач</h1><p>Всего задач — {{.Total}} · Завершено — {{len (index .Groups .Done)}}</p></div>
+<div><button class="add" onclick="openColumn()">＋ Колонка</button>
+<button onclick="openTask(0)">＋ Новая задача</button></div></section>
 <div class="board">
-{{range $i,$name := .Columns}}
-<article><h2>{{$name}} <span>{{len (index $.Groups $i)}}</span></h2>
+{{range $i := .Order}}
+{{$name := index $.Columns $i}}
+<article id="column-{{$i}}"><h2><b>{{$name}}</b> <span>{{len (index $.Groups $i)}}</span>
+<button type="button" class="add rename" aria-label="Переименовать колонку {{$name}}" title="Переименовать" onclick="openColumn({{$i}})">✎</button></h2>
 {{range index $.Groups $i}}
 <div class="task">
 <small>№ {{.ID}}</small><h3>{{.Title}}</h3>
 {{if .Description}}<p>{{.Description}}</p>{{end}}
 <form action="/projects/{{$.Current}}/tasks/{{.ID}}/move" method="post">
 <select name="column" aria-label="Колонка задачи {{.Title}}" onchange="this.form.requestSubmit()">
-{{range $j,$label := $.Columns}}<option value="{{$j}}" {{if eq $i $j}}selected{{end}}>{{$label}}</option>{{end}}
+{{range $j := $.Order}}<option value="{{$j}}" {{if eq $i $j}}selected{{end}}>{{index $.Columns $j}}</option>{{end}}
 </select></form></div>
-{{else}}<div class="empty">{{if eq $i 0}}Добавь первую задачу{{else if eq $i 1}}Здесь появятся задачи в работе{{else}}Здесь будут завершённые задачи{{end}}</div>{{end}}
+{{else}}<div class="empty">{{if eq $i $.Done}}Здесь будут завершённые задачи{{else}}Пока нет задач{{end}}</div>{{end}}
 <button class="add" onclick="openTask({{$i}})">＋ Добавить задачу</button>
 </article>{{end}}
 </div></main>
@@ -33,7 +36,7 @@
 <h2 id="heading">Новая задача</h2>
 <label>Название<input autofocus required pattern=".*\S.*" maxlength="120" name="title" placeholder="Например, собрать команду"></label>
 <label>Описание<textarea name="description" rows="4" maxlength="1500"></textarea></label>
-<label>Колонка<select name="column">{{range $i,$name := .Columns}}<option value="{{$i}}">{{$name}}</option>{{end}}</select></label>
+<label>Колонка<select name="column">{{range $i := .Order}}<option value="{{$i}}">{{index $.Columns $i}}</option>{{end}}</select></label>
 <footer><button type="button" class="add" onclick="this.closest('dialog').close()">Отмена</button><button>Создать</button></footer>
 </form></dialog>
 <dialog id="project" aria-labelledby="project-title"><form action="/projects" method="post">
@@ -42,10 +45,34 @@
 <small>Если такое название уже есть, откроется существующий проект.</small>
 <footer><button type="button" class="add" onclick="this.closest('dialog').close()">Отмена</button><button>Создать</button></footer>
 </form></dialog>
+<dialog id="column" aria-labelledby="column-heading"><form action="/projects/{{.Current}}/columns" method="post">
+<h2 id="column-heading">Новая колонка</h2>
+<input type="hidden" name="id">
+<label>Название колонки<input autofocus required pattern=".*\S.*" maxlength="50" name="name" placeholder="Например, На проверке"></label>
+<small id="column-hint"></small>
+<footer><button type="button" class="add" onclick="this.closest('dialog').close()">Отмена</button><button>Сохранить</button></footer>
+</form></dialog>
 <script>
+function openColumn(id){
+ const dialog = document.getElementById('column')
+ const input = dialog.querySelector('[name=name]')
+ const editing = id !== undefined
+ dialog.querySelector('h2').textContent = editing ? 'Переименовать колонку' : 'Новая колонка'
+ dialog.querySelector('[name=id]').value = id ?? ''
+ input.value = editing ? document.querySelector('#column-'+id+' b').textContent : ''
+ dialog.querySelector('small').textContent = id === {{.Done}} ? 'Задачи здесь по-прежнему будут считаться завершёнными.' : ''
+ input.oninput = () => {
+   const duplicate = Array.from(document.querySelectorAll('article h2 b')).some(el =>
+     el.closest('article').id !== 'column-'+id && el.textContent.toLowerCase() === input.value.trim().toLowerCase())
+   input.setCustomValidity(duplicate ? 'Такая колонка уже есть на доске' : '')
+ }
+ input.oninput()
+ dialog.showModal()
+ input.select()
+}
 function openTask(index){
  const dialog = document.getElementById('task')
- dialog.querySelector('select').selectedIndex = index
+ dialog.querySelector('select').value = String(index)
  dialog.showModal()
 }
 </script></html>
