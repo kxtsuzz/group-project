@@ -34,9 +34,9 @@ func (s *Workspace) newBoard(name string, i int) *Board {
 	return &Board{name: name, path: s.dir + boardPath(i), columns: []string{"К выполнению", "В работе", "Готово"}}
 }
 
-var page = template.Must(template.New("board.html").Funcs(template.FuncMap{
+var page = templates("board.html", template.FuncMap{
 	"labels": func() map[string]string { return labels },
-}).ParseFiles("board.html"))
+})
 
 type Board struct {
 	columns []string
@@ -46,6 +46,7 @@ type Board struct {
 }
 
 type Workspace struct {
+	prefs   preferences
 	dir     string
 	account string
 	mu      sync.Mutex
@@ -64,7 +65,7 @@ func (s *Workspace) create(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 4096)
 	name := strings.TrimSpace(r.PostFormValue("name"))
 	if name == "" || utf8.RuneCountInString(name) > 70 {
-		http.Error(w, "Введи название от 1 до 70 символов", 400)
+		uiError(w, r, "Введи название от 1 до 70 символов", 400)
 		return
 	}
 	s.mu.Lock()
@@ -79,7 +80,7 @@ func (s *Workspace) create(w http.ResponseWriter, r *http.Request) {
 	id := strconv.Itoa(len(names))
 	if err := save(s.dir+"projects.json", append(names, name)); err != nil {
 		log.Print(err)
-		http.Error(w, "Не удалось сохранить проект", 500)
+		uiError(w, r, "Не удалось сохранить проект", 500)
 		return
 	}
 	s.boards = append(s.boards, s.newBoard(name, len(names)))
@@ -93,7 +94,7 @@ func boardPath(i int) string {
 	return "board-" + strconv.Itoa(i) + ".json"
 }
 
-func (s *Workspace) handle(w http.ResponseWriter, r *http.Request, i int, account string, names map[string]string, rights access) {
+func (s *Workspace) handle(w http.ResponseWriter, r *http.Request, i int, ui profileUI, names map[string]string, rights access) {
 	s.mu.Lock()
 	b := s.boards[i]
 	if r.Method == "POST" {
@@ -135,9 +136,9 @@ func (s *Workspace) handle(w http.ResponseWriter, r *http.Request, i int, accoun
 		Current string
 		Order   []int
 		Done    int
-		Account string
+		UI      profileUI
 		Rights  access
-	}{columns, groups, total, names, r.PathValue("project"), order, order[len(order)-1], account, rights}); err != nil {
+	}{columns, groups, total, names, r.PathValue("project"), order, order[len(order)-1], ui, rights}); err != nil {
 		log.Print(err)
 	}
 }
@@ -158,40 +159,40 @@ func (b *Board) changeColumn(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimSpace(r.PostFormValue("name"))
 	remove := r.PostForm.Get("action") == "delete"
 	if !remove && (name == "" || utf8.RuneCountInString(name) > 50) {
-		http.Error(w, "Введи название от 1 до 50 символов", 400)
+		uiError(w, r, "Введи название от 1 до 50 символов", 400)
 		return
 	}
 	id := len(b.columns)
 	if raw := r.PostForm.Get("id"); raw != "" {
 		n, err := strconv.Atoi(raw)
 		if err != nil || n < 0 || n >= len(b.columns) || b.columns[n] == "" {
-			http.Error(w, "Колонка не найдена", 404)
+			uiError(w, r, "Колонка не найдена", 404)
 			return
 		}
 		id = n
 	}
 	for i, n := range b.columns {
 		if !remove && i != id && strings.EqualFold(name, n) {
-			http.Error(w, "На доске уже есть колонка с таким названием", 409)
+			uiError(w, r, "На доске уже есть колонка с таким названием", 409)
 			return
 		}
 	}
 	next := append([]string(nil), b.columns...)
 	if remove {
 		if id == len(next) {
-			http.Error(w, "Укажи колонку", 400)
+			uiError(w, r, "Укажи колонку", 400)
 			return
 		}
 		for _, t := range b.tasks {
 			if t.ID != 0 && t.Column == id {
-				http.Error(w, "Сначала перенеси задачи в другую колонку", 409)
+				uiError(w, r, "Сначала перенеси задачи в другую колонку", 409)
 				return
 			}
 		}
 		// Не переиспользуем номера колонок из старых вкладок.
 		next[id] = ""
 		if strings.Join(next, "") == "" {
-			http.Error(w, "Оставь хотя бы одну колонку", 409)
+			uiError(w, r, "Оставь хотя бы одну колонку", 409)
 			return
 		}
 	} else if id == len(next) {
@@ -201,7 +202,7 @@ func (b *Board) changeColumn(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := save(b.path+".columns.json", next); err != nil {
 		log.Print(err)
-		http.Error(w, "Не удалось сохранить колонки", 500)
+		uiError(w, r, "Не удалось сохранить колонки", 500)
 		return
 	}
 	b.columns = next
@@ -215,12 +216,12 @@ func (b *Board) changeColumn(w http.ResponseWriter, r *http.Request) {
 func (b *Board) change(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 32768)
 	if err := r.ParseForm(); err != nil {
-		http.Error(w, "Ошибка формы", 400)
+		uiError(w, r, "Ошибка формы", 400)
 		return
 	}
 	col, err := strconv.Atoi(r.PostForm.Get("column"))
 	if err != nil || col < 0 || col >= len(b.columns) || b.columns[col] == "" {
-		http.Error(w, "Выбери колонку", 400)
+		uiError(w, r, "Выбери колонку", 400)
 		return
 	}
 	next := append([]Task(nil), b.tasks...)
@@ -228,14 +229,14 @@ func (b *Board) change(w http.ResponseWriter, r *http.Request) {
 	if raw := r.PathValue("id"); raw != "" {
 		id, err = strconv.Atoi(raw)
 		if err != nil || id < 1 || id > len(next) || next[id-1].ID == 0 {
-			http.Error(w, "Задача не найдена", 404)
+			uiError(w, r, "Задача не найдена", 404)
 			return
 		}
 	}
 	remove := r.PostForm.Get("action") == "delete"
 	if remove {
 		if id > len(next) {
-			http.Error(w, "Задача не найдена", 404)
+			uiError(w, r, "Задача не найдена", 404)
 			return
 		}
 		next[id-1] = Task{}
@@ -245,19 +246,19 @@ func (b *Board) change(w http.ResponseWriter, r *http.Request) {
 		title := strings.TrimSpace(r.PostForm.Get("title"))
 		desc := strings.TrimSpace(r.PostForm.Get("description"))
 		if title == "" || utf8.RuneCountInString(title) > 120 || utf8.RuneCountInString(desc) > 1500 {
-			http.Error(w, "Проверь название и описание", 400)
+			uiError(w, r, "Проверь название и описание", 400)
 			return
 		}
 		due := r.PostForm.Get("due")
 		if day, err := time.Parse(time.DateOnly, due); due != "" && (err != nil || day.Year() < 1) {
-			http.Error(w, "Проверь дату выполнения", 400)
+			uiError(w, r, "Проверь дату выполнения", 400)
 			return
 		}
 		task := Task{ID: id, Title: title, Description: desc, Column: col, Due: due}
 		seen := make(map[string]bool)
 		for _, key := range r.PostForm["labels"] {
 			if _, ok := labels[key]; !ok || seen[key] {
-				http.Error(w, "Проверь выбранные метки", 400)
+				uiError(w, r, "Проверь выбранные метки", 400)
 				return
 			}
 			seen[key] = true
@@ -271,7 +272,7 @@ func (b *Board) change(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := save(b.path, next); err != nil {
 		log.Print(err)
-		http.Error(w, "Не удалось сохранить доску", 500)
+		uiError(w, r, "Не удалось сохранить доску", 500)
 		return
 	}
 	b.tasks = next
@@ -287,6 +288,9 @@ func loadWorkspace(dir, account string) (*Workspace, error) {
 		return nil, err
 	}
 	s := &Workspace{dir: dir, account: account}
+	if err := s.readProfile(); err != nil {
+		return nil, err
+	}
 	names := []string{"Мой проект"}
 	if raw, err := os.ReadFile(dir + "projects.json"); err == nil {
 		if json.Unmarshal(raw, &names) != nil || len(names) == 0 {

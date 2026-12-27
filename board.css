@@ -1,3 +1,35 @@
+[hidden] {display:none!important}
+.profile {position:relative;margin-left:auto}
+header:has(.profile) nav {margin-left:auto}
+#settings .photoRow button:hover {border-color:#5444ce}
+.profile summary:focus-visible {outline:3px solid #8277ef}
+.profile summary {display:flex;align-items:center;gap:7px;cursor:pointer;color:#635c86;border-radius:28px;padding:4px 8px 4px 4px}
+.profile summary::-webkit-details-marker {display:none}
+.profile[open] summary,.profile summary:hover {background:#f1efff}
+.profile[open] summary svg {transform:rotate(180deg)}
+.portrait {display:grid;place-items:center;object-fit:cover;width:38px;height:38px;border-radius:50%;background:linear-gradient(140deg,#9284fa,#4934bc);color:white;font-size:17px;font-weight:650;padding:0}
+.dropdown {position:absolute;right:0;top:calc(100% + 10px);width:min(270px,88vw);padding:8px;background:white;border:1px solid #e6e5f2;box-shadow:0 12px 40px #26234520;border-radius:16px;z-index:5}
+.dropdown b {display:block;padding:10px 12px 14px;overflow-wrap:anywhere;border-bottom:1px solid #edeef5;margin-bottom:6px;font-size:14px}
+.dropdown button {background:white;color:#34364c;display:flex;align-items:center;gap:12px;width:100%;font-size:15px}
+.dropdown button:hover {background:#f4f3fc}
+.dropdown form button {color:#b32b47}
+.dropdown button svg {width:20px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+#settings {width:min(450px,94%);box-shadow:0 20px 70px #17164429}
+.profileTitle,.photoRow,.langs {display:flex;align-items:center;gap:14px}
+.profileTitle {justify-content:space-between}
+.profileTitle h2 {font-size:22px;letter-spacing:-.6px}
+.profileTitle button {font-size:24px;padding:0 9px}
+.photoRow {margin:22px 0;background:#f5f4fe;padding:16px;border-radius:16px;flex-wrap:wrap}
+.photoRow .portrait {width:80px;height:80px;font-size:32px;box-shadow:0 0 0 3px white}
+.photoRow button {background:white;color:#5444ce;border:1px solid #dcd7ff;padding:7px 12px;font-size:14px}
+.photoRow small {display:block;margin-top:6px;font-size:13px}
+#settings fieldset {border:0;padding:0;margin:0}
+#settings legend {font-weight:600;font-size:15px}
+.langs label {display:flex;gap:9px;align-items:center;border:1px solid #dddfea;padding:12px;border-radius:12px;flex:1;cursor:pointer;margin-top:8px}
+.langs label:has(:checked) {background:#f6f5ff;border-color:#6355df;color:#4537b6}
+.langs input {width:16px;height:16px;margin:0;accent-color:#5444ce}
+#settings p {color:#ad2641;margin-top:10px}
+@media(max-width:850px){header nav {order:3;width:100%}}
 header {flex-wrap:wrap}
 nav {display:flex;align-items:center;gap:8px;max-width:100%}
 nav select {min-width:0;max-width:320px;margin:0;font-size:15px}

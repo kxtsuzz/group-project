@@ -1,71 +1,70 @@
 <!doctype html>
-<html lang="ru">
+<html lang="{{.UI.Language}}">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{index .Names .Current}} — TaskCloud</title>
-<link rel="stylesheet" href="/board.css?v=6">
+<link rel="stylesheet" href="/board.css?v=7">
 <header><strong><i></i> TaskCloud</strong>
-<nav aria-label="Проекты">
-<select aria-label="Текущий проект" onchange="location.assign(this.value)">
+<nav aria-label="{{$.UI.T "Проекты"}}">
+<select aria-label="{{$.UI.T "Текущий проект"}}" onchange="location.assign(this.value)">
 {{range $id,$name := .Names}}<option value="/projects/{{$id}}" {{if eq $id $.Current}}selected{{end}}>{{$name}}</option>{{end}}
 </select>
-<button class="add" onclick="document.getElementById('project').showModal()">＋ Новый проект</button>
-{{if .Account}}<a href="/projects/{{.Current}}/team">Команда</a>{{end}}
+<button class="add" onclick="document.getElementById('project').showModal()">＋ {{$.UI.T "Новый проект"}}</button>
+{{if .UI.Account}}<a href="/projects/{{.Current}}/team">{{$.UI.T "Команда"}}</a>{{end}}
 </nav>
-{{if .Account}}<form method="post" action="/logout"><small>{{.Account}}</small> <button class="add">Выйти</button></form>
-{{else}}<a href="/login">Войти</a>{{end}}</header>
+{{template "profile" .UI}}</header>
 <main>
-<section><div><h1>Доска задач</h1><p>Всего задач — {{.Total}} · Завершено — {{len (index .Groups .Done)}}</p></div>
-<div>{{if .Account}}<small>{{.Rights.Role}}</small>{{end}}
-{{if .Rights.Manage}}<button class="add" onclick="openColumn()">＋ Колонка</button>{{end}}
-{{if .Rights.Edit}}<button onclick="openTask({{index .Order 0}})">＋ Новая задача</button>{{end}}</div></section>
+<section><div><h1>{{$.UI.T "Доска задач"}}</h1><p>{{$.UI.T "Всего задач"}} — {{.Total}} · {{$.UI.T "Завершено"}} — {{len (index .Groups .Done)}}</p></div>
+<div>{{if .UI.Account}}<small>{{$.UI.T .Rights.Role}}</small>{{end}}
+{{if .Rights.Manage}}<button class="add" onclick="openColumn()">＋ {{$.UI.T "Колонка"}}</button>{{end}}
+{{if .Rights.Edit}}<button onclick="openTask({{index .Order 0}})">＋ {{$.UI.T "Новая задача"}}</button>{{end}}</div></section>
 <div class="board">
 {{range $i := .Order}}
 {{$name := index $.Columns $i}}
-<article id="column-{{$i}}"><h2><b>{{$name}}</b> <span>{{len (index $.Groups $i)}}</span>
-{{if $.Rights.Manage}}<button type="button" class="add rename" aria-label="Переименовать колонку {{$name}}" title="Переименовать" onclick="openColumn({{$i}})">✎</button>{{end}}</h2>
+<article id="column-{{$i}}"><h2><b data-name="{{$name}}">{{$.UI.Column $i $name}}</b> <span>{{len (index $.Groups $i)}}</span>
+{{if $.Rights.Manage}}<button type="button" class="add rename" aria-label="{{$.UI.T "Переименовать колонку"}} {{$name}}" title="{{$.UI.T "Переименовать"}}" onclick="openColumn({{$i}})">✎</button>{{end}}</h2>
 {{range index $.Groups $i}}
 <div class="task" id="task-{{.ID}}">
 <div class="task-head"><small>№ {{.ID}}</small>
-{{if $.Rights.Edit}}<button type="button" class="add edit" aria-label="Изменить задачу № {{.ID}}" onclick="openTask({{$i}}, {{.}})">✎ Изменить</button>{{end}}</div>
+{{if $.Rights.Edit}}<button type="button" class="add edit" aria-label="{{$.UI.T "Изменить задачу"}} № {{.ID}}" onclick="openTask({{$i}}, {{.}})">✎ {{$.UI.T "Изменить"}}</button>{{end}}</div>
 <h3>{{.Title}}</h3>
 {{if .Description}}<p>{{.Description}}</p>{{end}}
-{{if .Labels}}<div class="tags">{{range .Labels}}<span class="tag {{.}}">{{index labels .}}</span>{{end}}</div>{{end}}
-{{if .Due}}<time datetime="{{.Due}}" data-done="{{eq $i $.Done}}">Срок — {{.Due}}</time>{{end}}
+{{if .Labels}}<div class="tags">{{range .Labels}}<span class="tag {{.}}">{{$.UI.T (index labels .)}}</span>{{end}}</div>{{end}}
+{{if .Due}}<time datetime="{{.Due}}" data-done="{{eq $i $.Done}}">{{$.UI.T "Срок"}} — {{.Due}}</time>{{end}}
 {{if $.Rights.Edit}}<form action="/projects/{{$.Current}}/tasks/{{.ID}}/move" method="post">
-<select name="column" aria-label="Колонка задачи {{.Title}}" onchange="this.form.requestSubmit()">
-{{range $j := $.Order}}<option value="{{$j}}" {{if eq $i $j}}selected{{end}}>{{index $.Columns $j}}</option>{{end}}
+<select name="column" aria-label="{{$.UI.T "Колонка задачи"}} {{.Title}}" onchange="this.form.requestSubmit()">
+{{range $j := $.Order}}<option value="{{$j}}" {{if eq $i $j}}selected{{end}}>{{$.UI.Column $j (index $.Columns $j)}}</option>{{end}}
 </select></form>{{end}}</div>
-{{else}}<div class="empty">{{if eq $i $.Done}}Здесь будут завершённые задачи{{else}}Пока нет задач{{end}}</div>{{end}}
-{{if $.Rights.Edit}}<button class="add" onclick="openTask({{$i}})">＋ Добавить задачу</button>{{end}}
+{{else}}<div class="empty">{{if eq $i $.Done}}{{$.UI.T "Здесь будут завершённые задачи"}}{{else}}{{$.UI.T "Пока нет задач"}}{{end}}</div>{{end}}
+{{if $.Rights.Edit}}<button class="add" onclick="openTask({{$i}})">＋ {{$.UI.T "Добавить задачу"}}</button>{{end}}
 </article>{{end}}
 </div></main>
 <dialog id="task" aria-labelledby="heading"><form action="/projects/{{.Current}}/tasks" method="post">
-<h2 id="heading">Новая задача</h2>
-<label>Название<input autofocus required pattern=".*\S.*" maxlength="120" name="title" placeholder="Например, собрать команду"></label>
-<label>Описание<textarea name="description" rows="4" maxlength="1500"></textarea></label>
+<h2 id="heading">{{$.UI.T "Новая задача"}}</h2>
+<label>{{$.UI.T "Название"}}<input autofocus required pattern=".*\S.*" maxlength="120" name="title" placeholder="{{$.UI.T "Например, собрать команду"}}"></label>
+<label>{{$.UI.T "Описание"}}<textarea name="description" rows="4" maxlength="1500"></textarea></label>
 <div class="task-fields">
-<label>Колонка<select name="column">{{range $i := .Order}}<option value="{{$i}}">{{index $.Columns $i}}</option>{{end}}</select></label>
-<label>Срок выполнения<input type="date" name="due" min="0001-01-01" max="9999-12-31"></label>
+<label>{{$.UI.T "Колонка"}}<select name="column">{{range $i := .Order}}<option value="{{$i}}">{{$.UI.Column $i (index $.Columns $i)}}</option>{{end}}</select></label>
+<label>{{$.UI.T "Срок выполнения"}}<input type="date" name="due" min="0001-01-01" max="9999-12-31"></label>
 </div>
-<fieldset><legend>Метки</legend><div class="tags">
+<fieldset><legend>{{$.UI.T "Метки"}}</legend><div class="tags">
 {{range $key,$label := labels}}
-<label class="tag {{$key}}"><input type="checkbox" name="labels" value="{{$key}}">{{$label}}</label>
+<label class="tag {{$key}}"><input type="checkbox" name="labels" value="{{$key}}">{{$.UI.T $label}}</label>
 {{end}}</div></fieldset>
-<footer><button type="button" class="add" onclick="this.closest('dialog').close()">Отмена</button><button type="submit">Создать</button><button class="danger" name="action" value="delete" formnovalidate hidden onclick="return confirm('Удалить задачу без возможности восстановления?')">Удалить</button></footer>
+<footer><button type="button" class="add" onclick="this.closest('dialog').close()">{{$.UI.T "Отмена"}}</button><button type="submit">{{$.UI.T "Создать"}}</button><button class="danger" name="action" value="delete" formnovalidate hidden onclick="return confirm('{{$.UI.T "Удалить задачу без возможности восстановления"}}?')">{{$.UI.T "Удалить"}}</button></footer>
 </form></dialog>
 <dialog id="project" aria-labelledby="project-title"><form action="/projects" method="post">
-<h2 id="project-title">Новый проект</h2>
-<label>Название проекта<input autofocus required pattern=".*\S.*" maxlength="70" name="name" placeholder="Например, Учёба"></label>
-<small>Если такое название уже есть, откроется существующий проект.</small>
-<footer><button type="button" class="add" onclick="this.closest('dialog').close()">Отмена</button><button>Создать</button></footer>
+<h2 id="project-title">{{$.UI.T "Новый проект"}}</h2>
+<label>{{$.UI.T "Название проекта"}}<input autofocus required pattern=".*\S.*" maxlength="70" name="name" placeholder="{{$.UI.T "Например, Учёба"}}"></label>
+<small>{{$.UI.T "Если такое название уже есть, откроется существующий проект"}}.</small>
+<footer><button type="button" class="add" onclick="this.closest('dialog').close()">{{$.UI.T "Отмена"}}</button><button>{{$.UI.T "Создать"}}</button></footer>
 </form></dialog>
 <dialog id="column" aria-labelledby="column-heading"><form action="/projects/{{.Current}}/columns" method="post">
-<h2 id="column-heading">Новая колонка</h2>
+<h2 id="column-heading">{{$.UI.T "Новая колонка"}}</h2>
 <input type="hidden" name="id">
-<label>Название колонки<input autofocus required pattern=".*\S.*" maxlength="50" name="name" placeholder="Например, На проверке"></label>
+<label>{{$.UI.T "Название колонки"}}<input autofocus required pattern=".*\S.*" maxlength="50" name="name" placeholder="{{$.UI.T "Например, На проверке"}}"></label>
 <small id="column-hint"></small>
-<footer><button type="button" class="add" onclick="this.closest('dialog').close()">Отмена</button><button type="submit">Сохранить</button><button class="danger" name="action" value="delete" formnovalidate hidden onclick="return confirm('Удалить пустую колонку? Последняя колонка будет считаться завершённой.')">Удалить</button></footer>
+<footer><button type="button" class="add" onclick="this.closest('dialog').close()">{{$.UI.T "Отмена"}}</button><button type="submit">{{$.UI.T "Сохранить"}}</button><button class="danger" name="action" value="delete" formnovalidate hidden onclick="return confirm('{{$.UI.T "Удалить пустую колонку? Последняя колонка будет считаться завершённой"}}.')">{{$.UI.T "Удалить"}}</button></footer>
 </form></dialog>
 <script>
 function openColumn(id){
@@ -73,18 +72,18 @@ function openColumn(id){
  const input = dialog.querySelector('[name=name]')
  const editing = id !== undefined
  dialog.querySelector('.danger').hidden = !editing
- dialog.querySelector('h2').textContent = editing ? 'Переименовать колонку' : 'Новая колонка'
+ dialog.querySelector('h2').textContent = editing ? '{{$.UI.T "Переименовать колонку"}}' : '{{$.UI.T "Новая колонка"}}'
  dialog.querySelector('[name=id]').value = id ?? ''
- input.value = editing ? document.querySelector('#column-'+id+' b').textContent : ''
- dialog.querySelector('small').textContent = id === {{.Done}} ? 'Задачи здесь по-прежнему будут считаться завершёнными.' : ''
+ input.value = editing ? document.querySelector('#column-'+id+' b').dataset.name : ''
+ dialog.querySelector('small').textContent = id === {{.Done}} ? '{{$.UI.T "Задачи здесь по-прежнему будут считаться завершёнными"}}.' : ''
  if(editing && (document.querySelector('#column-'+id+' .task') || document.querySelectorAll('article').length===1)){
    dialog.querySelector('.danger').hidden=true
-   dialog.querySelector('small').textContent=document.querySelectorAll('article').length===1 ? 'Для удаления добавь другую колонку.' : 'Для удаления перенеси все задачи в другую колонку.'
+   dialog.querySelector('small').textContent=document.querySelectorAll('article').length===1 ? '{{$.UI.T "Для удаления добавь другую колонку"}}.' : '{{$.UI.T "Для удаления перенеси все задачи в другую колонку"}}.'
  }
  input.oninput = () => {
    const duplicate = Array.from(document.querySelectorAll('article h2 b')).some(el =>
-     el.closest('article').id !== 'column-'+id && el.textContent.toLowerCase() === input.value.trim().toLowerCase())
-   input.setCustomValidity(duplicate ? 'Такая колонка уже есть на доске' : '')
+     el.closest('article').id !== 'column-'+id && el.dataset.name.toLowerCase() === input.value.trim().toLowerCase())
+   input.setCustomValidity(duplicate ? '{{$.UI.T "Такая колонка уже есть на доске"}}' : '')
  }
  input.oninput()
  dialog.showModal()
@@ -96,8 +95,8 @@ function openTask(index, task){
  const base = '/projects/' + {{.Current}} + '/tasks'
  form.action = task ? base + '/' + task.ID + '/edit' : base
  dialog.querySelector('.danger').hidden = !task
- dialog.querySelector('h2').textContent = task ? 'Задача № ' + task.ID : 'Новая задача'
- form.querySelector('[type=submit]').textContent = task ? 'Сохранить' : 'Создать'
+ dialog.querySelector('h2').textContent = task ? '{{$.UI.T "Задача"}} № ' + task.ID : '{{$.UI.T "Новая задача"}}'
+ form.querySelector('[type=submit]').textContent = task ? '{{$.UI.T "Сохранить"}}' : '{{$.UI.T "Создать"}}'
  form.elements.title.value = task?.Title ?? ''
  form.elements.description.value = task?.Description ?? ''
  form.elements.column.value = String(index)
@@ -117,7 +116,7 @@ function refreshDates(){
    el.classList.toggle('late', late)
    el.classList.toggle('today', dueToday)
    const date = el.dateTime.split('-').reverse().join('.')
-   el.textContent = (late ? 'Просрочено' : dueToday ? 'Сегодня' : 'Срок') + ' · ' + date
+   el.textContent = (late ? '{{$.UI.T "Просрочено"}}' : dueToday ? '{{$.UI.T "Сегодня"}}' : '{{$.UI.T "Срок"}}') + ' · ' + date
  }
 }
 refreshDates()

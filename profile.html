@@ -1,0 +1,79 @@
+{{define "portrait"}}{{if .HasPhoto}}<img class="portrait" src="/avatar.jpg" alt="">{{else}}<span class="portrait">{{.Initial}}</span>{{end}}{{end}}
+{{define "profile"}}
+{{if .Account}}
+<details class="profile">
+<summary aria-label="{{$.T "Меню профиля"}}">{{template "portrait" .}}<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></summary>
+<div class="dropdown">
+<b>{{.Account}}</b>
+<button type="button" id="preferences"><svg viewBox="0 0 24 24"><path d="M3 7h6m4 0h8M3 17h11m4 0h3"/><circle cx="11" cy="7" r="2"/><circle cx="16" cy="17" r="2"/></svg>{{$.T "Настройки"}}</button>
+<form method="post" action="/logout"><button><svg viewBox="0 0 24 24"><path d="M11 4H4v16h7m-1-8h11m-4-4 4 4-4 4"/></svg>{{$.T "Выйти"}}</button></form>
+</div></details>
+<dialog id="settings" aria-labelledby="profileTitle">
+<form method="post" action="/settings" enctype="multipart/form-data">
+<input type="hidden" name="account" value="{{.ID}}">
+<div class="profileTitle"><h2 id="profileTitle">{{$.T "Настройки профиля"}}</h2><button class="add" type="button" aria-label="{{$.T "Закрыть"}}" data-close>×</button></div>
+<small>{{.Account}}</small>
+<div class="photoRow">
+<div id="original">{{template "portrait" .}}</div><img class="portrait" id="preview" alt="" hidden>
+<div><button type="button" id="choose">{{$.T "Выбрать фото"}}</button>
+<input hidden id="upload" type="file" name="avatar" accept=".jpg,.jpeg,image/jpeg">
+<small>JPG {{$.T "или"}} JPEG {{$.T "до 5 МБ"}}</small></div></div>
+<fieldset><legend>{{$.T "Язык интерфейса"}}</legend>
+<div class="langs"><label><input type="radio" name="language" value="ru" {{if eq .Language "ru"}}checked{{end}}>Русский</label>
+<label><input type="radio" name="language" value="en" {{if eq .Language "en"}}checked{{end}}>English</label></div></fieldset>
+<p role="alert"></p>
+<footer><button type="button" class="add" data-close>{{$.T "Отмена"}}</button><button type="submit">{{$.T "Сохранить"}}</button></footer>
+</form></dialog>
+<script>
+(()=>{
+ const menu=document.querySelector('.profile'), modal=document.querySelector('#settings')
+ const form=modal.querySelector('form'), file=form.elements.avatar
+ const preview=form.querySelector('#preview'), original=form.querySelector('#original')
+ const error=form.querySelector('[role=alert]'), submit=form.querySelector('[type=submit]')
+ const errors={size:'{{$.T "Размер файла превышает 5 МБ"}}',format:'{{$.T "Выбери изображение JPG или JPEG"}}',pixels:'{{$.T "Выбери фото до 32 мегапикселей"}}',login:'{{$.T "Войди в аккаунт заново"}}',save:'{{$.T "Не удалось сохранить настройки"}}'}
+ let url
+ function resetPreview(){
+   if(url)URL.revokeObjectURL(url)
+   url=null
+   preview.hidden=true
+   original.hidden=false
+   error.textContent=''
+ }
+ document.addEventListener('click',e=>{if(!menu.contains(e.target))menu.open=false})
+ document.addEventListener('keydown',e=>{if(e.key==='Escape')menu.open=false})
+ document.querySelector('#preferences').onclick=()=>{
+   menu.open=false
+   form.reset()
+   resetPreview()
+   modal.showModal()
+ }
+ modal.querySelectorAll('[data-close]').forEach(btn=>btn.onclick=()=>modal.close())
+ document.querySelector('#choose').onclick=()=>file.click()
+ file.onchange=()=>{
+   resetPreview()
+   const image=file.files[0]
+   if(!image)return
+   if(image.size>5242880 || !/\.jpe?g$/i.test(image.name)){
+     error.textContent=image.size>5242880?errors.size:errors.format
+     file.value=''
+     return
+   }
+   url=URL.createObjectURL(image)
+   preview.onload=()=>{preview.hidden=false;original.hidden=true}
+   preview.onerror=()=>{resetPreview();error.textContent=errors.format;file.value=''}
+   preview.src=url
+ }
+ form.onsubmit=async e=>{
+   e.preventDefault()
+   submit.disabled=true
+   try{
+     const res=await fetch('/settings',{method:'POST',body:new FormData(form)})
+     if(res.status===204){location.replace(location.href.split('#')[0]);return}
+     error.textContent=errors[(await res.text()).trim()]||errors.save
+   }catch{error.textContent=errors.save}
+   finally{submit.disabled=false}
+ }
+})()
+</script>
+{{else}}<a href="/login">{{$.T "Войти"}}</a>{{end}}
+{{end}}

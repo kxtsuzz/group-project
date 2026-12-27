@@ -101,7 +101,7 @@ func (a *auth) projects(s *Workspace) map[string]string {
 	for key, t := range a.teams {
 		m := t.Members[s.user()]
 		if m.Role != "" && m.Role != owner {
-			result[key] = t.Name + " · общий"
+			result[key] = t.Name + " · " + s.ui().T("общий")
 		}
 	}
 	return result
@@ -137,13 +137,13 @@ func (a *auth) persist(w http.ResponseWriter, key string, t team) bool {
 }
 func digest(token string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(token))) }
 
-var teamPage = template.Must(template.New("team.html").Funcs(template.FuncMap{"canAssign": canAssign}).ParseFiles("team.html"))
-var joinPage = template.Must(template.ParseFiles("join.html"))
+var teamPage = templates("team.html", template.FuncMap{"canAssign": canAssign})
+var joinPage = templates("join.html", nil)
 
 func (a *auth) manage(w http.ResponseWriter, r *http.Request, s *Workspace, key string, t team) {
 	uid := s.user()
 	actor := t.Members[uid].Role
-	deny := func() { http.Error(w, "Недостаточно прав", 403) }
+	deny := func() { uiError(w, r, "Недостаточно прав", 403) }
 	if uid == "" {
 		deny()
 		return
@@ -156,7 +156,7 @@ func (a *auth) manage(w http.ResponseWriter, r *http.Request, s *Workspace, key 
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, 4096)
 		if r.ParseForm() != nil {
-			http.Error(w, "Ошибка формы", 400)
+			uiError(w, r, "Ошибка формы", 400)
 			return
 		}
 		t = t.clone()
@@ -201,7 +201,7 @@ func (a *auth) manage(w http.ResponseWriter, r *http.Request, s *Workspace, key 
 				}
 			}
 		default:
-			http.Error(w, "Неизвестное действие", 400)
+			uiError(w, r, "Неизвестное действие", 400)
 			return
 		}
 		if !a.persist(w, key, t) {
@@ -223,7 +223,8 @@ func (a *auth) manage(w http.ResponseWriter, r *http.Request, s *Workspace, key 
 		Manage                bool
 		Members               map[string]member
 		Links                 map[string]invitation
-	}{t.Name, key, actor, link, permissions(actor).Manage, t.Members, active})
+		UI                    profileUI
+	}{t.Name, key, actor, link, permissions(actor).Manage, t.Members, active, s.ui()})
 }
 
 func (a *auth) join(w http.ResponseWriter, r *http.Request) {
@@ -255,8 +256,11 @@ func (a *auth) join(w http.ResponseWriter, r *http.Request) {
 			}
 			return
 		}
-		joinPage.Execute(w, struct{ Name, Role, Account, Issuer string }{t.Name, v.Role, s.account, t.Members[v.Issuer].Name})
+		joinPage.Execute(w, struct {
+			Name, Role, Account, Issuer string
+			UI                          profileUI
+		}{t.Name, v.Role, s.account, t.Members[v.Issuer].Name, s.ui()})
 		return
 	}
-	http.Error(w, "Ссылка использована, отменена или устарела. Попроси новое приглашение.", 410)
+	uiError(w, r, "Ссылка использована, отменена или устарела. Попроси новое приглашение.", 410)
 }

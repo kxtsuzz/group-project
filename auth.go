@@ -65,6 +65,8 @@ func newAuth() *auth {
 	}
 	a := &auth{pending: make(map[string]pendingLogin), sessions: make(map[string]session), spaces: map[string]*Workspace{"local": local}, login: template.Must(template.ParseFiles("login.html"))}
 	http.HandleFunc("GET /login", a.showLogin)
+	http.HandleFunc("GET /avatar.jpg", a.profile)
+	http.HandleFunc("POST /settings", a.profile)
 	a.teams = loadTeams()
 	http.HandleFunc("GET /join/{token}", a.join)
 	http.HandleFunc("POST /join/{token}", a.join)
@@ -133,7 +135,7 @@ func (a *auth) board(w http.ResponseWriter, r *http.Request) {
 	}
 	target, i, t := a.resolve(space, key)
 	if target == nil {
-		http.Error(w, "Нет доступа к проекту", 403)
+		uiError(w, r, "Нет доступа к проекту", 403)
 		return
 	}
 	if strings.HasSuffix(r.URL.Path, "/team") {
@@ -142,14 +144,21 @@ func (a *auth) board(w http.ResponseWriter, r *http.Request) {
 	}
 	rights := permissions(t.Members[space.user()].Role)
 	if r.Method == "POST" && (!rights.Edit || strings.HasSuffix(r.URL.Path, "/columns") && !rights.Manage) {
-		http.Error(w, "Недостаточно прав для изменения проекта", 403)
+		uiError(w, r, "Недостаточно прав для изменения проекта", 403)
 		return
 	}
-	target.handle(w, r, i, space.account, a.projects(space), rights)
+	target.handle(w, r, i, space.ui(), a.projects(space), rights)
 }
 
 func (a *auth) showLogin(w http.ResponseWriter, r *http.Request) {
-	if err := a.login.Execute(w, struct{ GitHub, Yandex, Failed bool }{providerConfig("github") != nil, providerConfig("yandex") != nil, r.URL.Query().Has("failed")}); err != nil {
+	ui := profileUI{Language: "ru"}
+	if readCookie(r, "language") == "en" {
+		ui.Language = "en"
+	}
+	if err := a.login.Execute(w, struct {
+		GitHub, Yandex, Failed bool
+		UI                     profileUI
+	}{providerConfig("github") != nil, providerConfig("yandex") != nil, r.URL.Query().Has("failed"), ui}); err != nil {
 		log.Print(err)
 	}
 }
@@ -162,7 +171,7 @@ func (a *auth) start(w http.ResponseWriter, r *http.Request) {
 	name := r.URL.Query().Get("type")
 	cfg := providerConfig(name)
 	if cfg == nil {
-		http.Error(w, "Провайдер не настроен", 400)
+		uiError(w, r, "Провайдер не настроен", 400)
 		return
 	}
 	id := randomID()
@@ -222,6 +231,7 @@ func (a *auth) callback(w http.ResponseWriter, r *http.Request) {
 	delete(a.sessions, readCookie(r, "session_id"))
 	a.sessions[sid] = session{space, time.Now().Add(12 * time.Hour)}
 	cookie(w, "session_id", sid, 43200)
+	cookie(w, "language", space.prefs.Language, 31536000)
 	if token := readCookie(r, "join_pending"); len(token) == 43 {
 		if _, err := base64.RawURLEncoding.DecodeString(token); err == nil {
 			cookie(w, "join_pending", "", -1)
