@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"html/template"
 	"log"
 	"net/http"
@@ -12,8 +13,6 @@ import (
 	"time"
 	"unicode/utf8"
 )
-
-const registry = "data/projects.json"
 
 type Task struct {
 	ID                 int
@@ -31,8 +30,8 @@ var labels = map[string]string{
 // Существующие карточки используют ID 2 для завершённых задач.
 const doneID = 2
 
-func newBoard(name string, i int) *Board {
-	return &Board{name: name, path: boardPath(i), columns: []string{"К выполнению", "В работе", "Готово"}}
+func (s *Workspace) newBoard(name string, i int) *Board {
+	return &Board{name: name, path: s.dir + boardPath(i), columns: []string{"К выполнению", "В работе", "Готово"}}
 }
 
 var page = template.Must(template.New("board.html").Funcs(template.FuncMap{
@@ -47,8 +46,10 @@ type Board struct {
 }
 
 type Workspace struct {
-	mu     sync.Mutex
-	boards []*Board
+	dir     string
+	account string
+	mu      sync.Mutex
+	boards  []*Board
 }
 
 func (s *Workspace) names() []string {
@@ -76,20 +77,20 @@ func (s *Workspace) create(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	id := strconv.Itoa(len(names))
-	if err := save(registry, append(names, name)); err != nil {
+	if err := save(s.dir+"projects.json", append(names, name)); err != nil {
 		log.Print(err)
 		http.Error(w, "Не удалось сохранить проект", 500)
 		return
 	}
-	s.boards = append(s.boards, newBoard(name, len(names)))
+	s.boards = append(s.boards, s.newBoard(name, len(names)))
 	http.Redirect(w, r, "/projects/"+id, 303)
 }
 
 func boardPath(i int) string {
 	if i == 0 {
-		return "data/board.json"
+		return "board.json"
 	}
-	return "data/board-" + strconv.Itoa(i) + ".json"
+	return "board-" + strconv.Itoa(i) + ".json"
 }
 
 func (s *Workspace) handle(w http.ResponseWriter, r *http.Request) {
@@ -141,7 +142,8 @@ func (s *Workspace) handle(w http.ResponseWriter, r *http.Request) {
 		Current int
 		Order   []int
 		Done    int
-	}{columns, groups, total, names, i, order, order[len(order)-1]}); err != nil {
+		Account string
+	}{columns, groups, total, names, i, order, order[len(order)-1], s.account}); err != nil {
 		log.Print(err)
 	}
 }
@@ -286,54 +288,59 @@ func (b *Board) change(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/projects/"+r.PathValue("project")+"#task-"+strconv.Itoa(id), http.StatusSeeOther)
 }
 
-func main() {
-	if err := os.MkdirAll("data", 0700); err != nil {
-		log.Fatal(err)
+func loadWorkspace(dir, account string) (*Workspace, error) {
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return nil, err
 	}
-	s := new(Workspace)
+	s := &Workspace{dir: dir, account: account}
 	names := []string{"Мой проект"}
-	if raw, err := os.ReadFile(registry); err == nil {
+	if raw, err := os.ReadFile(dir + "projects.json"); err == nil {
 		if json.Unmarshal(raw, &names) != nil || len(names) == 0 {
-			log.Fatal("Проверьте список проектов")
+			return nil, errors.New("Проверьте список проектов")
 		}
 	} else if !os.IsNotExist(err) {
-		log.Fatal(err)
+		return nil, err
 	}
 	for i, name := range names {
-		b := newBoard(name, i)
+		b := s.newBoard(name, i)
 		if raw, err := os.ReadFile(b.path + ".columns.json"); err == nil {
 			if json.Unmarshal(raw, &b.columns) != nil || len(b.columns) <= doneID || strings.Join(b.columns, "") == "" {
-				log.Fatal("Проверьте колонки доски ", i)
+				return nil, errors.New("Проверьте колонки доски")
 			}
 		} else if !os.IsNotExist(err) {
-			log.Fatal(err)
+			return nil, err
 		}
 		data, err := os.ReadFile(b.path)
 		if err == nil {
 			if err = json.Unmarshal(data, &b.tasks); err != nil {
-				log.Fatal(err)
+				return nil, err
 			}
 			for i, t := range b.tasks {
 				if t.ID == 0 {
 					continue
 				}
 				if t.ID != i+1 || t.Column < 0 || t.Column >= len(b.columns) || b.columns[t.Column] == "" {
-					log.Fatal("Проверьте данные доски")
+					return nil, errors.New("Проверьте данные доски")
 				}
 			}
 		} else if !os.IsNotExist(err) {
-			log.Fatal(err)
+			return nil, err
 		}
 		s.boards = append(s.boards, b)
 	}
+	return s, nil
+}
+
+func main() {
+	a := newAuth()
 	http.Handle("GET /{$}", http.RedirectHandler("/projects/0", 302))
-	http.HandleFunc("GET /projects/{project}", s.handle)
-	http.HandleFunc("POST /projects", s.create)
-	http.HandleFunc("POST /projects/{project}/columns", s.handle)
+	http.HandleFunc("GET /projects/{project}", a.board)
+	http.HandleFunc("POST /projects", a.board)
+	http.HandleFunc("POST /projects/{project}/columns", a.board)
 	http.HandleFunc("GET /board.css", func(w http.ResponseWriter, r *http.Request) { http.ServeFile(w, r, "board.css") })
-	http.HandleFunc("POST /projects/{project}/tasks", s.handle)
-	http.HandleFunc("POST /projects/{project}/tasks/{id}/edit", s.handle)
-	http.HandleFunc("POST /projects/{project}/tasks/{id}/move", s.handle)
+	http.HandleFunc("POST /projects/{project}/tasks", a.board)
+	http.HandleFunc("POST /projects/{project}/tasks/{id}/edit", a.board)
+	http.HandleFunc("POST /projects/{project}/tasks/{id}/move", a.board)
 	log.Println("http://127.0.0.1:8787")
-	log.Fatal(http.ListenAndServe("127.0.0.1:8787", http.DefaultServeMux))
+	log.Fatal(http.ListenAndServe("127.0.0.1:8787", http.NewCrossOriginProtection().Handler(http.HandlerFunc(a.serve))))
 }

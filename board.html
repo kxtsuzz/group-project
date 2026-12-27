@@ -3,14 +3,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{index .Names .Current}} — TaskCloud</title>
-<link rel="stylesheet" href="/board.css?v=4">
+<link rel="stylesheet" href="/board.css?v=5">
 <header><strong><i></i> TaskCloud</strong>
 <nav aria-label="Проекты">
 <select aria-label="Текущий проект" onchange="location.assign(this.value)">
 {{range $id,$name := .Names}}<option value="/projects/{{$id}}" {{if eq $id $.Current}}selected{{end}}>{{$name}}</option>{{end}}
 </select>
 <button class="add" onclick="document.getElementById('project').showModal()">＋ Новый проект</button>
-</nav></header>
+</nav>
+{{if .Account}}<form method="post" action="/logout"><small>{{.Account}}</small> <button class="add">Выйти</button></form>
+{{else}}<a href="/login">Войти</a>{{end}}</header>
 <main>
 <section><div><h1>Доска задач</h1><p>Всего задач — {{.Total}} · Завершено — {{len (index .Groups .Done)}}</p></div>
 <div><button class="add" onclick="openColumn()">＋ Колонка</button>

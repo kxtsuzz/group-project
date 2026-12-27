@@ -1,0 +1,236 @@
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"golang.org/x/oauth2"
+	"html/template"
+	"io"
+	"log"
+	"net/http"
+	"os"
+	"sync"
+	"time"
+)
+
+const host = "127.0.0.1:8787"
+const baseURL = "http://" + host
+
+type pendingLogin struct {
+	provider, state, verifier string
+	expires                   time.Time
+}
+type session struct {
+	space   *Workspace
+	expires time.Time
+}
+type auth struct {
+	mu       sync.Mutex
+	pending  map[string]pendingLogin
+	sessions map[string]session
+	spaces   map[string]*Workspace
+	login    *template.Template
+}
+type credentials struct{ ClientID, ClientSecret string }
+
+func providerConfig(name string) *oauth2.Config {
+	var endpoint oauth2.Endpoint
+	switch name {
+	case "github":
+		endpoint = oauth2.Endpoint{AuthURL: "https://github.com/login/oauth/authorize", TokenURL: "https://github.com/login/oauth/access_token", AuthStyle: oauth2.AuthStyleInParams}
+	case "yandex":
+		endpoint = oauth2.Endpoint{AuthURL: "https://oauth.yandex.ru/authorize", TokenURL: "https://oauth.yandex.ru/token", AuthStyle: oauth2.AuthStyleInHeader}
+	default:
+		return nil
+	}
+	var c credentials
+	raw, err := os.ReadFile("data/" + name + ".json")
+	if err != nil || json.Unmarshal(raw, &c) != nil || c.ClientID == "" || c.ClientSecret == "" {
+		return nil
+	}
+	return &oauth2.Config{ClientID: c.ClientID, ClientSecret: c.ClientSecret, Endpoint: endpoint, RedirectURL: baseURL + "/oauth2/callback/" + name}
+}
+
+func newAuth() *auth {
+	local, err := loadWorkspace("data/", "")
+	if err != nil {
+		log.Fatal(err)
+	}
+	a := &auth{pending: make(map[string]pendingLogin), sessions: make(map[string]session), spaces: map[string]*Workspace{"local": local}, login: template.Must(template.ParseFiles("login.html"))}
+	http.HandleFunc("GET /login", a.showLogin)
+	http.HandleFunc("GET /auth/login", a.start)
+	http.HandleFunc("GET /oauth2/callback/{provider}", a.callback)
+	http.HandleFunc("POST /logout", a.logout)
+	return a
+}
+
+func (a *auth) serve(w http.ResponseWriter, r *http.Request) {
+	if r.Host != host {
+		http.Error(w, "Открой "+baseURL, 400)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("X-Frame-Options", "DENY")
+	a.mu.Lock()
+	now := time.Now()
+	for k, v := range a.pending {
+		if !now.Before(v.expires) {
+			delete(a.pending, k)
+		}
+	}
+	for k, v := range a.sessions {
+		if !now.Before(v.expires) {
+			delete(a.sessions, k)
+		}
+	}
+	a.mu.Unlock()
+	http.DefaultServeMux.ServeHTTP(w, r)
+}
+func readCookie(r *http.Request, name string) string {
+	c, err := r.Cookie(name)
+	if err != nil {
+		return ""
+	}
+	return c.Value
+}
+func cookie(w http.ResponseWriter, name, value string, seconds int) {
+	http.SetCookie(w, &http.Cookie{Name: name, Value: value, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: seconds})
+}
+func (a *auth) board(w http.ResponseWriter, r *http.Request) {
+	sid := readCookie(r, "session_id")
+	a.mu.Lock()
+	space := a.spaces["local"]
+	if sid != "" {
+		space = a.sessions[sid].space
+	}
+	a.mu.Unlock()
+	if space == nil {
+		cookie(w, "session_id", "", -1)
+		http.Redirect(w, r, "/login", 303)
+		return
+	}
+	if r.URL.Path == "/projects" {
+		space.create(w, r)
+		return
+	}
+	space.handle(w, r)
+}
+
+func (a *auth) showLogin(w http.ResponseWriter, r *http.Request) {
+	if err := a.login.Execute(w, struct{ GitHub, Yandex, Failed bool }{providerConfig("github") != nil, providerConfig("yandex") != nil, r.URL.Query().Has("failed")}); err != nil {
+		log.Print(err)
+	}
+}
+func randomID() string {
+	var b [32]byte
+	rand.Read(b[:])
+	return base64.RawURLEncoding.EncodeToString(b[:])
+}
+func (a *auth) start(w http.ResponseWriter, r *http.Request) {
+	name := r.URL.Query().Get("type")
+	cfg := providerConfig(name)
+	if cfg == nil {
+		http.Error(w, "Провайдер не настроен", 400)
+		return
+	}
+	id := randomID()
+	p := pendingLogin{name, randomID(), oauth2.GenerateVerifier(), time.Now().Add(10 * time.Minute)}
+	a.mu.Lock()
+	delete(a.pending, readCookie(r, "auth_session_id"))
+	a.pending[id] = p
+	a.mu.Unlock()
+	cookie(w, "auth_session_id", id, 600)
+	http.Redirect(w, r, cfg.AuthCodeURL(p.state, oauth2.S256ChallengeOption(p.verifier)), 302)
+}
+
+func (a *auth) callback(w http.ResponseWriter, r *http.Request) {
+	fail := func() { http.Redirect(w, r, "/login?failed=1", 303) }
+	key := readCookie(r, "auth_session_id")
+	q := r.URL.Query()
+	a.mu.Lock()
+	p, ok := a.pending[key]
+	if !ok || p.provider != r.PathValue("provider") || len(q["state"]) != 1 || p.state != q.Get("state") || !time.Now().Before(p.expires) {
+		a.mu.Unlock()
+		fail()
+		return
+	}
+	delete(a.pending, key)
+	a.mu.Unlock()
+	cookie(w, "auth_session_id", "", -1)
+	cfg := providerConfig(p.provider)
+	if cfg == nil || q.Has("error") || len(q["code"]) != 1 || q.Get("code") == "" {
+		fail()
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	defer cancel()
+	token, err := cfg.Exchange(ctx, q.Get("code"), oauth2.VerifierOption(p.verifier))
+	if err != nil {
+		fail()
+		return
+	}
+	id, login, ok := profile(ctx, p.provider, token.AccessToken)
+	if !ok {
+		fail()
+		return
+	}
+	user := fmt.Sprintf("%x", sha256.Sum256([]byte(p.provider+":"+id)))
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	space := a.spaces[user]
+	if space == nil {
+		space, err = loadWorkspace("data/users/"+user+"/", login+" · "+p.provider)
+		if err != nil {
+			fail()
+			return
+		}
+		a.spaces[user] = space
+	}
+	sid := randomID()
+	delete(a.sessions, readCookie(r, "session_id"))
+	a.sessions[sid] = session{space, time.Now().Add(12 * time.Hour)}
+	cookie(w, "session_id", sid, 43200)
+	http.Redirect(w, r, "/projects/0", 303)
+}
+
+func profile(ctx context.Context, provider, token string) (string, string, bool) {
+	url, scheme := "https://api.github.com/user", "Bearer "
+	if provider == "yandex" {
+		url, scheme = "https://login.yandex.ru/info?format=json", "OAuth "
+	}
+	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
+	if err != nil {
+		return "", "", false
+	}
+	req.Header.Set("Authorization", scheme+token)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return "", "", false
+	}
+	defer res.Body.Close()
+	var p struct {
+		ID    json.Number
+		Login string
+	}
+	if res.StatusCode != 200 || json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&p) != nil || p.ID == "" {
+		return "", "", false
+	}
+	if p.Login == "" {
+		p.Login = "Пользователь"
+	}
+	return p.ID.String(), p.Login, true
+}
+func (a *auth) logout(w http.ResponseWriter, r *http.Request) {
+	a.mu.Lock()
+	delete(a.sessions, readCookie(r, "session_id"))
+	delete(a.pending, readCookie(r, "auth_session_id"))
+	a.mu.Unlock()
+	cookie(w, "session_id", "", -1)
+	cookie(w, "auth_session_id", "", -1)
+	http.Redirect(w, r, "/login", 303)
+}
