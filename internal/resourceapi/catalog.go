@@ -13,9 +13,14 @@ import (
 	"time"
 )
 
-type Board struct {
+type Column struct {
 	ID   int    `json:"id"`
 	Name string `json:"name"`
+}
+type Board struct {
+	Columns []Column `json:"columns"`
+	ID      int      `json:"id"`
+	Name    string   `json:"name"`
 }
 type Project struct {
 	ID          string  `json:"id"`

@@ -20,6 +20,14 @@ func legacyWorkspaceID(provider, id string) string {
 	sum := sha256.Sum256([]byte(provider + ":" + id))
 	return hex.EncodeToString(sum[:])
 }
+func catalogBoard(b *Board, id int, name string) resourceapi.Board {
+	out := resourceapi.Board{ID: id, Name: name, Columns: []resourceapi.Column{}}
+	for _, i := range b.effectiveOrder() {
+		out.Columns = append(out.Columns, resourceapi.Column{ID: i, Name: b.columns[i]})
+	}
+	return out
+}
+
 func (a *auth) resourceProjects(ctx context.Context, provider, id string) ([]resourceapi.Project, error) {
 	uid := legacyWorkspaceID(provider, id)
 	a.mu.Lock()
@@ -45,9 +53,9 @@ func (a *auth) resourceProjects(ctx context.Context, provider, id string) ([]res
 		}
 		target.mu.Lock()
 		b := target.boards[i]
-		p := resourceapi.Project{ID: key, Name: b.name, Description: b.description, Role: role, Boards: []resourceapi.Board{{ID: 0, Name: primaryName}}}
+		p := resourceapi.Project{ID: key, Name: b.name, Description: b.description, Role: role, Boards: []resourceapi.Board{catalogBoard(b, 0, primaryName)}}
 		for j, v := range b.children {
-			p.Boards = append(p.Boards, resourceapi.Board{ID: j + 1, Name: v.name})
+			p.Boards = append(p.Boards, catalogBoard(v, j+1, v.name))
 		}
 		target.mu.Unlock()
 		out = append(out, p)
