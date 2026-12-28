@@ -134,11 +134,11 @@ class Login:
             self.save(actor, {})
             return "Вход отклонён или код истёк. Новый код — /login"
 
-    def session(self, actor):
+    def session(self, actor, margin=15):
         state = self.load(actor)
         if not state.get("access_token"):
             return {}
-        if state["expires"] > self.now() + 15:
+        if state["expires"] > self.now() + margin:
             return state
         try:
             pair = self.request("/oauth2/token", grant_type="refresh_token", refresh_token=state["refresh"])

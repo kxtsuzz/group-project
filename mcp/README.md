@@ -1,4 +1,27 @@
 # TaskCloud MCP (C++17, Windows)
+
+## Вход по коду устройства на локальном компьютере
+
+Запусти локальный TaskCloud с HTTPS на 127.0.0.1:9443. Для этого варианта нужен
+PowerShell 7.4 и Python с pywin32 и PyJWT с поддержкой cryptography, как у Telegram.
+Собери сервер по инструкции ниже и положи копию под именем
+`../taskcloud-mcp-fields.exe` относительно корня app. В существующей установке из app выполни
+
+    $python = "$HOME/TaskCloud-MCP-SDK-2.4.1/venv/Scripts/python.exe"
+    ./mcp/register-local.ps1
+    & $python -B mcp/local.py --login
+    & $python -B mcp/local.py --check
+
+Регистрация нужна один раз. Введи код на https://127.0.0.1:9443/login/device,
+проверь название TaskCloud MCP и подтверди вход. Проверка читает список проектов
+без вывода содержимого. Для подключения по stdio укажи полный путь к Python
+как команду, а отдельными аргументами передай `-B` и абсолютный путь к
+`app/mcp/local.py`. Токены в настройках клиента не нужны.
+
+Данные входа защищены Windows DPAPI в папке local-https рядом с app.
+При истечении токена запускатель обновляет сессию перед очередным запросом.
+После выхода со всех устройств повтори вход и перезапусти подключение MCP.
+Для одного профиля Windows используй один запущенный экземпляр клиента.
 Отдельный локальный процесс для MCP-клиента: stdio, JSON-RPC 2.0, протокол 2025-11-25. Он не публикует HTTP-страницу и не читает файлы доски. Транспорт в оригинале не выбран (details/MCP/placeholder.md). См. [stdio](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports) и [tools](https://modelcontextprotocol.io/specification/2025-11-25/server/tools).
 
 ## Сборка без автоматической установки
