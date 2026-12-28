@@ -32,7 +32,13 @@ type Users interface {
 }
 type Catalog func(context.Context, string, string) ([]Project, error)
 
-func NewCatalog(issuer string, keys Keys, users Users, catalog Catalog) http.Handler {
+type principalLabel struct{}
+
+func PrincipalName(ctx context.Context) string {
+	v, _ := ctx.Value(principalLabel{}).(string)
+	return v
+}
+func authenticated(issuer string, keys Keys, users Users, action func(http.ResponseWriter, *http.Request, context.Context, string, string)) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Content-Type", "application/json")
@@ -42,15 +48,6 @@ func NewCatalog(issuer string, keys Keys, users Users, catalog Catalog) http.Han
 			}
 			w.WriteHeader(status)
 			_ = json.NewEncoder(w).Encode(map[string]string{"error": code})
-		}
-		if r.URL.Path != "/api/v1/projects" {
-			fail(404, "not_found", "")
-			return
-		}
-		if r.Method != http.MethodGet {
-			w.Header().Set("Allow", "GET")
-			fail(405, "method_not_allowed", "")
-			return
 		}
 		h := r.Header.Values("Authorization")
 		if len(h) != 1 {
@@ -63,7 +60,7 @@ func NewCatalog(issuer string, keys Keys, users Users, catalog Catalog) http.Han
 			return
 		}
 		internal := func() { fail(500, "server_error", "") }
-		if issuer == "" || keys == nil || users == nil || catalog == nil {
+		if issuer == "" || keys == nil || users == nil || action == nil {
 			internal()
 			return
 		}
@@ -100,16 +97,40 @@ func NewCatalog(issuer string, keys Keys, users Users, catalog Catalog) http.Han
 			fail(403, "access_denied", "")
 			return
 		}
-		list, err := catalog(ctx, u.IDP, u.IDPUserID)
-		if err != nil {
-			internal()
+		action(w, r, context.WithValue(ctx, principalLabel{}, u.DisplayName), u.IDP, u.IDPUserID)
+	})
+}
+
+func NewCatalog(issuer string, keys Keys, users Users, catalog Catalog) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path != "/api/v1/projects" {
+			sendFault(w, 404, "not_found")
 			return
 		}
-		if list == nil {
-			list = []Project{}
+		if r.Method != http.MethodGet {
+			w.Header().Set("Allow", "GET")
+			sendFault(w, 405, "method_not_allowed")
+			return
 		}
-		_ = json.NewEncoder(w).Encode(struct {
-			Projects []Project `json:"projects"`
-		}{list})
+		authenticated(issuer, keys, users, func(w http.ResponseWriter, r *http.Request, ctx context.Context, provider, id string) {
+			internal := func() { sendFault(w, 500, "server_error") }
+			if catalog == nil {
+				internal()
+				return
+			}
+			list, err := catalog(ctx, provider, id)
+			if err != nil {
+				internal()
+				return
+			}
+			if list == nil {
+				list = []Project{}
+			}
+			_ = json.NewEncoder(w).Encode(struct {
+				Projects []Project `json:"projects"`
+			}{list})
+		}).ServeHTTP(w, r)
 	})
 }

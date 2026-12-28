@@ -24,25 +24,9 @@ func (a *auth) resourceProjects(ctx context.Context, provider, id string) ([]res
 	uid := legacyWorkspaceID(provider, id)
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	s := a.spaces[uid]
-	if s == nil {
-		dir := "data/users/" + uid + "/"
-		info, e := os.Stat(dir)
-		if os.IsNotExist(e) {
-			s = &Workspace{dir: dir, account: uid}
-		} else {
-			if e != nil {
-				return nil, e
-			}
-			if !info.IsDir() {
-				return nil, errors.New("invalid workspace")
-			}
-			s, e = readWorkspace(dir, uid)
-			if e != nil {
-				return nil, e
-			}
-		}
-		// Do not cache this synthetic display name as a Web profile.
+	s, e := a.resourceWorkspace(uid)
+	if e != nil {
+		return nil, e
 	}
 	out := make([]resourceapi.Project, 0)
 	for key := range a.projects(s) {
@@ -89,6 +73,32 @@ func registerResourceCatalog(mux *http.ServeMux, a *auth) (*sql.DB, error) {
 	if err != nil {
 		return nil, errors.New("invalid resource API database configuration")
 	}
-	mux.Handle("/api/v1/projects", newResourceCatalog(issuer, db, a))
+	handler := newResourceAPI(issuer, db, a)
+	mux.Handle("/api/v1/projects", handler)
+	mux.Handle("/api/v1/projects/", handler)
 	return db, nil
+}
+
+func (a *auth) resourceWorkspace(uid string) (*Workspace, error) {
+	s := a.spaces[uid]
+	if s == nil {
+		dir := "data/users/" + uid + "/"
+		info, e := os.Stat(dir)
+		if os.IsNotExist(e) {
+			s = &Workspace{dir: dir, account: uid}
+		} else {
+			if e != nil {
+				return nil, e
+			}
+			if !info.IsDir() {
+				return nil, errors.New("invalid workspace")
+			}
+			s, e = readWorkspace(dir, uid)
+			if e != nil {
+				return nil, e
+			}
+		}
+		// Do not cache this synthetic display name as a Web profile.
+	}
+	return s, nil
 }
