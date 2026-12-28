@@ -147,7 +147,13 @@ func (a *auth) board(w http.ResponseWriter, r *http.Request) {
 		uiError(w, r, "Недостаточно прав для изменения проекта", 403)
 		return
 	}
-	target.handle(w, r, i, space.ui(), a.projects(space), rights)
+	people := map[string]string{}
+	for id, m := range t.Members {
+		if id != "" && permissions(m.Role).Edit {
+			people[id] = m.Name
+		}
+	}
+	target.handle(w, r, i, space.ui(), a.projects(space), rights, people)
 }
 
 func (a *auth) showLogin(w http.ResponseWriter, r *http.Request) {

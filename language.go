@@ -16,6 +16,8 @@ func (ui profileUI) Column(id int, name string) string {
 }
 
 var english = map[string]string{
+	"Исполнители": "Assignees",
+	"Проверь исполнителей и обнови доску":         "Check the assignees and refresh the board",
 	"Введи название от 1 до 70 символов":          "Enter a name between 1 and 70 characters",
 	"Не удалось сохранить проект":                 "Could not save project",
 	"Введи название от 1 до 50 символов":          "Enter a name between 1 and 50 characters",

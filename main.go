@@ -20,6 +20,7 @@ type Task struct {
 	Column             int
 	Due                string
 	Labels             []string
+	Assignees          []string
 }
 
 var labels = map[string]string{
@@ -94,7 +95,7 @@ func boardPath(i int) string {
 	return "board-" + strconv.Itoa(i) + ".json"
 }
 
-func (s *Workspace) handle(w http.ResponseWriter, r *http.Request, i int, ui profileUI, names map[string]string, rights access) {
+func (s *Workspace) handle(w http.ResponseWriter, r *http.Request, i int, ui profileUI, names map[string]string, rights access, people map[string]string) {
 	s.mu.Lock()
 	b := s.boards[i]
 	if r.Method == "POST" {
@@ -103,7 +104,7 @@ func (s *Workspace) handle(w http.ResponseWriter, r *http.Request, i int, ui pro
 			b.changeColumn(w, r)
 			return
 		}
-		b.change(w, r)
+		b.change(w, r, people)
 		return
 	}
 	columns := b.columns
@@ -138,7 +139,8 @@ func (s *Workspace) handle(w http.ResponseWriter, r *http.Request, i int, ui pro
 		Done    int
 		UI      profileUI
 		Rights  access
-	}{columns, groups, total, names, r.PathValue("project"), order, order[len(order)-1], ui, rights}); err != nil {
+		People  map[string]string
+	}{columns, groups, total, names, r.PathValue("project"), order, order[len(order)-1], ui, rights, people}); err != nil {
 		log.Print(err)
 	}
 }
@@ -213,7 +215,7 @@ func (b *Board) changeColumn(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/projects/"+r.PathValue("project")+"#column-"+strconv.Itoa(id), 303)
 }
 
-func (b *Board) change(w http.ResponseWriter, r *http.Request) {
+func (b *Board) change(w http.ResponseWriter, r *http.Request, people map[string]string) {
 	r.Body = http.MaxBytesReader(w, r.Body, 32768)
 	if err := r.ParseForm(); err != nil {
 		uiError(w, r, "Ошибка формы", 400)
@@ -255,6 +257,15 @@ func (b *Board) change(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		task := Task{ID: id, Title: title, Description: desc, Column: col, Due: due}
+		assigned := map[string]bool{}
+		for _, uid := range r.PostForm["assignees"] {
+			if people[uid] == "" || assigned[uid] {
+				uiError(w, r, "Проверь исполнителей и обнови доску", 409)
+				return
+			}
+			assigned[uid] = true
+			task.Assignees = append(task.Assignees, uid)
+		}
 		seen := make(map[string]bool)
 		for _, key := range r.PostForm["labels"] {
 			if _, ok := labels[key]; !ok || seen[key] {

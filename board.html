@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{index .Names .Current}} — TaskCloud</title>
-<link rel="stylesheet" href="/board.css?v=7">
+<link rel="stylesheet" href="/board.css?v=8">
 <header><strong><i></i> TaskCloud</strong>
 <nav aria-label="{{$.UI.T "Проекты"}}">
 <select aria-label="{{$.UI.T "Текущий проект"}}" onchange="location.assign(this.value)">
@@ -28,6 +28,7 @@
 <div class="task-head"><small>№ {{.ID}}</small>
 {{if $.Rights.Edit}}<button type="button" class="add edit" aria-label="{{$.UI.T "Изменить задачу"}} № {{.ID}}" onclick="openTask({{$i}}, {{.}})">✎ {{$.UI.T "Изменить"}}</button>{{end}}</div>
 <h3>{{.Title}}</h3>
+{{if .Assignees}}<div class="tags" aria-label="{{$.UI.T "Исполнители"}}">{{range .Assignees}}{{with index $.People .}}<span class="tag person">{{.}}</span>{{end}}{{end}}</div>{{end}}
 {{if .Description}}<p>{{.Description}}</p>{{end}}
 {{if .Labels}}<div class="tags">{{range .Labels}}<span class="tag {{.}}">{{$.UI.T (index labels .)}}</span>{{end}}</div>{{end}}
 {{if .Due}}<time datetime="{{.Due}}" data-done="{{eq $i $.Done}}">{{$.UI.T "Срок"}} — {{.Due}}</time>{{end}}
@@ -47,6 +48,9 @@
 <label>{{$.UI.T "Колонка"}}<select name="column">{{range $i := .Order}}<option value="{{$i}}">{{$.UI.Column $i (index $.Columns $i)}}</option>{{end}}</select></label>
 <label>{{$.UI.T "Срок выполнения"}}<input type="date" name="due" min="0001-01-01" max="9999-12-31"></label>
 </div>
+{{if .People}}<fieldset><legend>{{$.UI.T "Исполнители"}}</legend><div class="tags people">
+{{range $id,$name:=.People}}<label class="tag person"><input type="checkbox" name="assignees" value="{{$id}}">{{$name}}</label>{{end}}
+</div></fieldset>{{end}}
 <fieldset><legend>{{$.UI.T "Метки"}}</legend><div class="tags">
 {{range $key,$label := labels}}
 <label class="tag {{$key}}"><input type="checkbox" name="labels" value="{{$key}}">{{$.UI.T $label}}</label>
@@ -101,6 +105,9 @@ function openTask(index, task){
  form.elements.description.value = task?.Description ?? ''
  form.elements.column.value = String(index)
  form.elements.due.value = task?.Due ?? ''
+ for(const box of form.querySelectorAll('[name=assignees]')){
+   box.checked=task?.Assignees?.includes(box.value)??false
+ }
  for (const box of form.querySelectorAll('[name=labels]')) {
    box.checked = task?.Labels?.includes(box.value) ?? false
  }

@@ -1,3 +1,7 @@
+.people {max-height:132px;overflow:auto}
+.tag.person {background:#f0effb;color:#4437a0;overflow-wrap:anywhere;max-width:100%}
+.person input {flex-shrink:0}
+.task .person:before {content:'@';color:#7767cf}
 [hidden] {display:none!important}
 .profile {position:relative;margin-left:auto}
 header:has(.profile) nav {margin-left:auto}
