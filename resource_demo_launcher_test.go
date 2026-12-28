@@ -25,10 +25,19 @@ func TestManualResourceDemo(t *testing.T) {
 	if e != nil || len(space.boards) == 0 || len(space.boards[0].tasks) == 0 {
 		t.Fatal("synthetic resource API result missing")
 	}
+	demoPath := "/projects/" + space.key(0) + "/tasks/1"
+	if os.Getenv("TASKCLOUD_TEST_TELEGRAM_DEMO") == "yes" {
+		if len(space.boards[0].children) != 1 || len(space.boards[0].children[0].tasks) != 1 || space.boards[0].children[0].tasks[0].Title != telegramCardTitle {
+			t.Fatal("verified Telegram fixture missing")
+		}
+		demoPath = "/projects/" + space.key(0) + "/boards/1/tasks/1"
+	}
 	a := &auth{spaces: map[string]*Workspace{key: space}, sessions: map[string]session{"fixture-web": {space: space}}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /projects/{project}", a.board)
 	mux.HandleFunc("GET /projects/{project}/tasks/{id}", a.board)
+	mux.HandleFunc("GET /projects/{project}/boards/{board}", a.board)
+	mux.HandleFunc("GET /projects/{project}/boards/{board}/tasks/{id}", a.board)
 	mux.HandleFunc("GET /board.css", func(w http.ResponseWriter, r *http.Request) { http.ServeFile(w, r, "board.css") })
 	sock, e := net.Listen("tcp4", "127.0.0.2:0")
 	if e != nil {
@@ -36,7 +45,7 @@ func TestManualResourceDemo(t *testing.T) {
 	}
 	defer sock.Close()
 	addr := sock.Addr().String()
-	if e := os.WriteFile("fixture-address.txt", []byte("http://"+addr+"/projects/"+space.key(0)+"/tasks/1"), 0600); e != nil {
+	if e := os.WriteFile("fixture-address.txt", []byte("http://"+addr+demoPath), 0600); e != nil {
 		t.Fatal("cannot save fixture address")
 	}
 	server := http.Server{ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 30 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

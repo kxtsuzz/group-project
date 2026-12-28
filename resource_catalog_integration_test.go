@@ -138,6 +138,7 @@ func TestPostgresExchangeResourceVisibility(t *testing.T) {
 	mux.Handle("/api/v1/projects", api)
 	mux.Handle("/api/v1/projects/", api)
 	mux.HandleFunc("GET /projects/{project}/tasks/{id}", a.board)
+	mux.HandleFunc("GET /projects/{project}/boards/{board}/tasks/{id}", a.board)
 	a.sessions = map[string]session{"fixture-web": {space: me}}
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
@@ -212,6 +213,9 @@ func TestPostgresExchangeResourceVisibility(t *testing.T) {
 		t.Fatal("wrong project or board visibility")
 	}
 	testResourceTaskLifecycle(t, srv, x.Token, me, host, foreign)
+	if py := os.Getenv("TASKCLOUD_TELEGRAM_E2E_PYTHON"); py != "" {
+		testTelegramRepeat(t, ctx, srv, adapterPath, py, x.Token, u.ID, me)
+	}
 	if python := os.Getenv("TASKCLOUD_TEST_PYTHON"); python != "" {
 		run := func(bearer, want string, args ...string) {
 			t.Helper()
