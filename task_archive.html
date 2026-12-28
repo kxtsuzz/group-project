@@ -5,6 +5,11 @@
 <main class="card-archive"><a href="{{.BoardBase}}">← {{$.UI.T "Вернуться к доске"}}</a>
 <h1>{{$.UI.T "Архив карточек"}}</h1><p>{{.ProjectName}} · {{if eq .BoardTitle "Основная доска"}}{{$.UI.T "Основная доска"}}{{else}}{{.BoardTitle}}{{end}}</p>
 {{if .Rows}}<ul>{{range .Rows}}<li><h2>№ {{.ID}} · {{.Title}}</h2>
+<dl class="card-meta">
+<div><dt>{{if eq $.UI.Language "en"}}Author{{else}}Автор{{end}}</dt><dd>{{if .AuthorName}}{{.AuthorName}}{{else}}—{{end}}</dd></div>
+<div><dt>{{if eq $.UI.Language "en"}}Created{{else}}Создана{{end}}</dt><dd>{{with .CreatedAt}}<time class="card-stamp" datetime="{{.Format "2006-01-02T15:04:05Z07:00"}}">{{.Format "2006-01-02 15:04 UTC"}}</time>{{else}}—{{end}}</dd></div>
+<div><dt>{{if eq $.UI.Language "en"}}Updated{{else}}Обновлена{{end}}</dt><dd>{{with .UpdatedAt}}<time class="card-stamp" datetime="{{.Format "2006-01-02T15:04:05Z07:00"}}">{{.Format "2006-01-02 15:04 UTC"}}</time>{{else}}—{{end}}</dd></div>
+</dl>
 <p>{{$.UI.T "Дата архивации"}}: {{if .ArchivedAt}}<time datetime="{{.ArchivedAt}}" title="{{.ArchivedAt}}">{{.ArchivedAt}}</time>{{else}}—{{end}}</p>
 <p>{{$.UI.T "Прежняя колонка"}}: {{if .NeedsColumn}}{{$.UI.T "Прежняя колонка недоступна"}} · <a href="{{$.BoardBase}}/columns/archived">{{$.UI.T "Архив колонок"}}</a>{{else}}{{.ColumnName}}{{end}}</p>
 {{if $.Rights.Edit}}<form method="post" action="{{$.BoardBase}}/tasks/{{.ID}}/restore">
