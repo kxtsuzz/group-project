@@ -1,8 +1,10 @@
 package authprofile_test
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
@@ -224,6 +226,44 @@ func TestPostgresAdminReads(t *testing.T) {
 		if secret != nil && len(*secret) != 43 {
 			t.Fatal("unexpected secret length")
 		}
+		rh := authprofile.NewClientRotateHandler(issuer, keys, users, clients)
+		rotate := func(body string, want int) map[string]json.RawMessage {
+			t.Helper()
+			r := httptest.NewRequest("POST", cp+"/"+id+"/client-secret", strings.NewReader(body))
+			r.Header.Set("Authorization", "Bearer "+pair.AccessToken)
+			w := httptest.NewRecorder()
+			rh.ServeHTTP(w, r)
+			if w.Code != want {
+				t.Fatalf("rotation status %d want %d", w.Code, want)
+			}
+			var result map[string]json.RawMessage
+			if json.Unmarshal(w.Body.Bytes(), &result) != nil {
+				t.Fatal("invalid response")
+			}
+			return result
+		}
+		rotate("{}", 415)
+		if typ == "public" {
+			rotate("", 403)
+		} else {
+			old := *secret
+			result := rotate("", 200)
+			var fresh string
+			var updated time.Time
+			if len(result) != 3 || json.Unmarshal(result["client_secret"], &fresh) != nil || len(fresh) != 43 || fresh == old || json.Unmarshal(result["client_secret_updated_at"], &updated) != nil || updated.IsZero() {
+				t.Fatal("bad rotation response")
+			}
+			var stored []byte
+			if db.QueryRowContext(ctx, "SELECT client_secret_hash FROM oauth_clients WHERE client_id=$1", id).Scan(&stored) != nil {
+				t.Fatal("fixture read failed")
+			}
+			freshHash, oldHash := sha256.Sum256([]byte(fresh)), sha256.Sum256([]byte(old))
+			if !bytes.Equal(stored, freshHash[:]) || bytes.Equal(stored, oldHash[:]) {
+				t.Fatal("rotation did not replace the verifier")
+			}
+			secret = &fresh
+		}
+
 		for _, path := range []string{cp, cp + "/" + id} {
 			raw := getClient(path, 200)
 			if strings.Contains(string(raw), "\"client_secret\"") || strings.Contains(string(raw), "client_secret_hash") || (secret != nil && strings.Contains(string(raw), *secret)) {

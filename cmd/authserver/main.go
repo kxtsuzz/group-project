@@ -78,6 +78,7 @@ func run(ctx context.Context) error {
 				w.WriteHeader(405)
 			}
 		}))
+		mux.Handle("/admin/clients/{id}/client-secret", authprofile.NewClientRotateHandler(issuer, store, authusers.Store{DB: db}, authclients.Store{DB: db}))
 		mux.Handle("/admin/clients/", clientReads)
 	}
 	addr := os.Getenv("TASKCLOUD_AUTH_ADDR")
