@@ -77,6 +77,8 @@ Response request(const Origin& url,const std::string& method,const std::string& 
     DWORD status=0,len=sizeof(status);
     if(!WinHttpQueryHeaders(req.h,WINHTTP_QUERY_STATUS_CODE|WINHTTP_QUERY_FLAG_NUMBER,WINHTTP_HEADER_NAME_BY_INDEX,&status,&len,WINHTTP_NO_HEADER_INDEX))fail("Invalid HTTP status");
     if(status<200||status>=300)return {status,{}};
+    DWORD declared=0, fieldBytes=sizeof(declared);
+    if(WinHttpQueryHeaders(req.h,WINHTTP_QUERY_CONTENT_LENGTH|WINHTTP_QUERY_FLAG_NUMBER,WINHTTP_HEADER_NAME_BY_INDEX,&declared,&fieldBytes,WINHTTP_NO_HEADER_INDEX) && declared>cap)fail("HTTP response too large");
     std::string out;char buf[8192];
     for(;;){limits(req.h,end);DWORD got=0;if(!WinHttpReadData(req.h,buf,sizeof(buf),&got))fail("Incomplete HTTP response");
         if(!got)break;if(out.size()+got>cap)fail("HTTP response too large");out.append(buf,got);}
@@ -95,6 +97,8 @@ std::string core_request(const std::string& method,const std::string& path,const
     const auto subject=setting("TASKCLOUD_MCP_SUBJECT_TOKEN");const auto end=Clock::now()+std::chrono::seconds(20);
     std::string data="grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Atoken-exchange&subject_token_type=urn%3Aietf%3Aparams%3Aoauth%3Atoken-type%3Aaccess_token&resource=urn%3Acore%3Ainternal&scope=core%3Aread%3Awrite&client_id="+form(client)+"&subject_token="+form(subject);
     if(!secret.empty())data+="&client_secret="+form(secret);
+    // AUT-27 accepts at most 64 KiB after form encoding, not per input field.
+    if(data.size()>65536)fail("Token exchange form too large");
     auto exchange=request(auth,"POST","/oauth2/token",L"Content-Type: application/x-www-form-urlencoded\r\nAccept: application/json\r\n",data,65536,end);
     if(exchange.status!=200)throw std::runtime_error("Token exchange rejected (HTTP "+std::to_string(exchange.status)+")");
     std::string token;
