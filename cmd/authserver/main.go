@@ -11,6 +11,7 @@ import (
 	"time"
 
 	_ "github.com/lib/pq"
+	"kanban/internal/authclients"
 	"kanban/internal/authkeys"
 )
 
@@ -29,10 +30,13 @@ func run(ctx context.Context) error {
 	store := authkeys.Store{DB: db}
 	initCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	err = store.Initialize(initCtx)
+	if err == nil {
+		err = (authclients.Store{DB: db}).Initialize(initCtx)
+	}
 	cancel()
 	if err != nil {
 		// Driver errors may contain connection details. Never log the DSN or key material.
-		return errors.New("signing keys could not be initialized; check database connectivity, schema permissions and key state")
+		return errors.New("authorization storage could not be initialized; check database connectivity, schema permissions and signing key state")
 	}
 
 	mux := http.NewServeMux()
