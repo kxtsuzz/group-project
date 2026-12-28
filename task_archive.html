@@ -6,7 +6,7 @@
 <h1>{{$.UI.T "Архив карточек"}}</h1><p>{{.ProjectName}} · {{if eq .BoardTitle "Основная доска"}}{{$.UI.T "Основная доска"}}{{else}}{{.BoardTitle}}{{end}}</p>
 {{if .Rows}}<ul>{{range .Rows}}<li><h2>№ {{.ID}} · {{.Title}}</h2>
 <p>{{$.UI.T "Дата архивации"}}: {{if .ArchivedAt}}<time datetime="{{.ArchivedAt}}" title="{{.ArchivedAt}}">{{.ArchivedAt}}</time>{{else}}—{{end}}</p>
-<p>{{$.UI.T "Прежняя колонка"}}: {{if .ColumnName}}{{.ColumnName}}{{else}}{{$.UI.T "Колонка удалена"}}{{end}}</p>
+<p>{{$.UI.T "Прежняя колонка"}}: {{if .NeedsColumn}}{{$.UI.T "Прежняя колонка недоступна"}} · <a href="{{$.BoardBase}}/columns/archived">{{$.UI.T "Архив колонок"}}</a>{{else}}{{.ColumnName}}{{end}}</p>
 {{if $.Rights.Edit}}<form method="post" action="{{$.BoardBase}}/tasks/{{.ID}}/restore">
 {{if .NeedsColumn}}<label>{{$.UI.T "Выберите колонку для восстановления"}}<select name="column" required><option value="">{{$.UI.T "Выберите колонку"}}</option>
 {{range $.Columns}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select></label>{{end}}

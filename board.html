@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{index .Names .Current}} — TaskCloud</title>
-<link rel="stylesheet" href="/board.css?v=14">
+<link rel="stylesheet" href="/board.css?v=15">
 <header><strong><i></i> TaskCloud</strong>
 <nav aria-label="{{$.UI.T "Проекты"}}">
 <select aria-label="{{$.UI.T "Текущий проект"}}" onchange="location.assign(this.value)">
@@ -26,7 +26,7 @@
 {{if .Description}}<div><h2>{{$.UI.T "Описание проекта"}}</h2><p>{{.Description}}</p></div>{{end}}
 {{if .Rights.Manage}}<button type="button" class="add" onclick="openProjectDescription()">{{if .Description}}{{$.UI.T "Изменить описание"}}{{else}}{{$.UI.T "Добавить описание"}}{{end}}</button>{{end}}
 </div>{{end}}
-<a class="task-archive-link" href="{{.BoardBase}}/tasks/archived">{{$.UI.T "Архив карточек"}} ({{.ArchiveCount}})</a>
+<a class="column-archive-link" href="{{.BoardBase}}/columns/archived">{{$.UI.T "Архив колонок"}} ({{.ColumnArchiveCount}})</a> <a class="task-archive-link" href="{{.BoardBase}}/tasks/archived">{{$.UI.T "Архив карточек"}} ({{.ArchiveCount}})</a>
 <div class="board">
 {{range $i := .Order}}
 {{$name := index $.Columns $i}}
@@ -145,12 +145,16 @@
  list.onclick=(e)=>{const b=e.target.closest('[data-step]');if(!b||b.disabled)return;const row=b.closest('li'),step=Number(b.dataset.step),next=step<0?row.previousElementSibling:row.nextElementSibling;if(!next||next.hasAttribute('data-fixed'))return;if(step<0)list.insertBefore(row,next);else list.insertBefore(next,row);sync();const focus=b.disabled?row.querySelector('button:not(:disabled)'):b;if(focus)focus.focus();dlg.querySelector('.order-status').textContent=row.querySelector('b').textContent+': '+(Array.from(list.children).indexOf(row)+1)+' / '+rows.length}
 }
 </script>{{end}}
+{{if .Rights.Manage}}<dialog id="column-archive-confirm" aria-labelledby="column-archive-title"><form method="post">
+<h2 id="column-archive-title">{{$.UI.T "Перенести колонку в архив?"}}</h2><strong id="column-archive-name"></strong><p>{{$.UI.T "Карточки и данные не стираются."}}</p>
+<input type="hidden" name="confirm" value="archive"><footer><button autofocus type="button" class="add" onclick="this.closest('dialog').close()">{{$.UI.T "Отмена"}}</button><button type="submit">{{$.UI.T "В архив"}}</button></footer>
+</form></dialog>{{end}}
 <dialog id="column" aria-labelledby="column-heading"><form action="{{.BoardBase}}/columns" method="post">
 <h2 id="column-heading">{{$.UI.T "Новая колонка"}}</h2>
 <input type="hidden" name="id">
 <label>{{$.UI.T "Название колонки"}}<input autofocus required pattern=".*\S.*" maxlength="50" name="name" placeholder="{{$.UI.T "Например, На проверке"}}"></label>
 <small id="column-hint"></small>
-<footer><button type="button" class="add" onclick="this.closest('dialog').close()">{{$.UI.T "Отмена"}}</button><button type="submit">{{$.UI.T "Сохранить"}}</button><button class="danger" name="action" value="delete" formnovalidate hidden onclick="return confirm('{{$.UI.T "Удалить пустую колонку? Последняя колонка будет считаться завершённой"}}.')">{{$.UI.T "Удалить"}}</button></footer>
+<footer><button type="button" class="add" onclick="this.closest('dialog').close()">{{$.UI.T "Отмена"}}</button><button type="submit">{{$.UI.T "Сохранить"}}</button><button type="button" class="add" id="archive-column-open" hidden>{{$.UI.T "В архив"}}</button></footer>
 </form></dialog>
 <script>
 function validateProjectDescription(field) {
@@ -170,15 +174,18 @@ function openColumn(id){
  const dialog = document.getElementById('column')
  const input = dialog.querySelector('[name=name]')
  const editing = id !== undefined
- dialog.querySelector('.danger').hidden = !editing
+
  dialog.querySelector('h2').textContent = editing ? '{{$.UI.T "Переименовать колонку"}}' : '{{$.UI.T "Новая колонка"}}'
  dialog.querySelector('[name=id]').value = id ?? ''
  input.value = editing ? document.querySelector('#column-'+id+' b').dataset.name : ''
- dialog.querySelector('small').textContent = id === {{.Done}} ? '{{$.UI.T "Задачи здесь по-прежнему будут считаться завершёнными"}}.' : ''
- if(editing && (document.querySelector('#column-'+id+' .task') || document.querySelectorAll('article').length===1)){
-   dialog.querySelector('.danger').hidden=true
-   dialog.querySelector('small').textContent=document.querySelectorAll('article').length===1 ? '{{$.UI.T "Для удаления добавь другую колонку"}}.' : '{{$.UI.T "Для удаления перенеси все задачи в другую колонку"}}.'
- }
+ const archiveButton=dialog.querySelector('#archive-column-open')
+ const columnLabel=editing?document.querySelector('#column-'+id+' h2 b'):null
+ const reason=!editing?'':id==={{.Done}}?'{{$.UI.T "Завершающую колонку нельзя архивировать"}}':document.querySelectorAll('.board article').length<2?'{{$.UI.T "Единственную колонку нельзя архивировать"}}':document.querySelector('#column-'+id+' .task')?'{{$.UI.T "Сначала перенеси активные карточки в другую колонку"}}':''
+ dialog.querySelector('small').textContent=reason
+ archiveButton.hidden=!editing
+ archiveButton.disabled=!editing || !!reason
+ archiveButton.onclick=()=>{if(archiveButton.disabled)return;const d=document.getElementById('column-archive-confirm');d.querySelector('strong').textContent=columnLabel.textContent;d.querySelector('form').action={{.BoardBase}}+'/columns/'+encodeURIComponent(id)+'/archive';d.showModal()}
+
  input.oninput = () => {
    const duplicate = Array.from(document.querySelectorAll('article h2 b')).some(el =>
      el.closest('article').id !== 'column-'+id && el.dataset.name.toLowerCase() === input.value.trim().toLowerCase())

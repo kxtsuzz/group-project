@@ -142,3 +142,5 @@ footer {flex-wrap:wrap}
 .task-archive-link {display:inline-block;margin:0 0 1rem}.card-archive {max-width:48rem;padding:1rem;overflow-wrap:anywhere}.card-archive ul {list-style:none;padding:0}.card-archive li {background:white;border:1px solid #d3d7e1;border-radius:12px;padding:1rem;margin:.8rem 0}.card-archive form {display:flex;flex-wrap:wrap;align-items:flex-end;gap:.75rem}.card-archive h2 {font-size:1.1rem}#archive-card strong {overflow-wrap:anywhere}
 
 #column-order{max-width:min(95vw,32rem);max-height:90vh;overflow:auto}#column-order-list{padding-left:1.8rem}#column-order-list li{padding:.55rem 0;border-bottom:1px solid #ddd;overflow-wrap:anywhere}#column-order-list li span,#column-order-list li small{display:block;margin-top:.35rem}#column-order-list button{margin-right:.4rem}#column-order-list button:disabled{opacity:.5;cursor:default}
+
+.column-archive-link{display:inline-block;margin:0 1rem 1rem 0}#column-archive-confirm{width:min(390px,calc(100% - 24px));box-sizing:border-box;overflow-wrap:anywhere}
