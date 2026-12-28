@@ -24,6 +24,9 @@ class Rejected(Exception):
 
 
 class Login:
+    resource = RESOURCE
+    display_name = "TaskCloud Telegram"
+
     def __init__(self, path, namespace, origin, client, secret, now=time.time):
         endpoint(origin)
         if not origin.startswith("https://"):
@@ -63,7 +66,7 @@ class Login:
         body = None
         if fields:
             body = urlencode(dict(fields, client_id=self.client, client_secret=self.secret,
-                                  resource=RESOURCE)).encode()
+                                  resource=self.resource)).encode()
         req = Request(self.origin + route, data=body)
         if body:
             req.add_header("Content-Type", "application/x-www-form-urlencoded")
@@ -86,7 +89,7 @@ class Login:
                           "expires": self.now() + data["expires_in"]}, self.now() + interval)
         return (f"Код входа в TaskCloud\n\n{data['user_code']}\n\n"
                 "На компьютере открой профиль TaskCloud → «Ввести код устройства». "
-                "Проверь название «TaskCloud Telegram» и подтверди вход.\n"
+                f"Проверь название «{self.display_name}» и подтверди вход.\n"
                 f"{self.origin}/login/device\n\nКод действует 5 минут. Не пересылай его.")
 
     def store_pair(self, actor, data, subject=None):
@@ -99,7 +102,7 @@ class Login:
         if len(keys) != 1:
             raise Rejected("invalid_key")
         claims = jwt.decode(token, jwt.PyJWK.from_dict(keys[0]).key, algorithms=["RS256"],
-                            issuer=self.origin, audience=RESOURCE,
+                            issuer=self.origin, audience=self.resource,
                             options={"require": ["sub", "exp", "iat", "client_id", "scope"]})
         if (not claims["sub"] or claims["client_id"] != self.client or claims["scope"] != "core:read:write"
                 or subject is not None and claims["sub"] != subject):
