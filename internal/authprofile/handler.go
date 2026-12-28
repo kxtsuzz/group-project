@@ -39,9 +39,12 @@ const invalid = `Bearer error="invalid_token"`
 type authorizedAction func(http.ResponseWriter, *http.Request, context.Context, *authusers.User)
 
 func withCaller(method, issuer string, keys keySource, users userSource, action authorizedAction) http.Handler {
+	return withPolicy(method, issuer, keys, users, "core:read:write", false, action)
+}
+func withPolicy(method, issuer string, keys keySource, users userSource, scope string, requireAdmin bool, action authorizedAction) http.Handler {
 	const authNeeded = "Требуется аутентификация"
 
-	const scopeChallenge = `Bearer error="insufficient_scope", scope="core:read:write"`
+	scopeChallenge := `Bearer error="insufficient_scope", scope="` + scope + `"`
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if r.Method != method {
@@ -88,7 +91,7 @@ func withCaller(method, issuer string, keys keySource, users userSource, action 
 			failure(w, 401, authNeeded, invalid)
 			return
 		}
-		if !slices.Contains(strings.Fields(claims.Scope), "core:read:write") {
+		if !slices.Contains(strings.Fields(claims.Scope), scope) {
 			failure(w, 403, "Недостаточно прав", scopeChallenge)
 			return
 		}
@@ -103,6 +106,10 @@ func withCaller(method, issuer string, keys keySource, users userSource, action 
 		}
 		if !caller.Active {
 			failure(w, 403, "Пользователь заблокирован", "")
+			return
+		}
+		if requireAdmin && !caller.CanAdminister() {
+			failure(w, 403, "Недостаточно прав", "")
 			return
 		}
 		action(w, r, ctx, caller)
