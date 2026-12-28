@@ -65,6 +65,19 @@ func run(ctx context.Context) error {
 		clientReads := authprofile.NewAdminClientReadHandler(issuer, store, authusers.Store{DB: db}, authclients.Store{DB: db})
 		clientCreates := authprofile.NewAdminClientCreateHandler(issuer, store, authusers.Store{DB: db}, authclients.Store{DB: db})
 		mux.Handle("/admin/clients", authprofile.AdminClientCollection(clientReads, clientCreates))
+		clientPatch := authprofile.NewClientPatchHandler(issuer, store, authusers.Store{DB: db}, authclients.Store{DB: db})
+		mux.Handle("/admin/clients/{id}", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.Method {
+			case "GET":
+				clientReads.ServeHTTP(w, r)
+			case "PATCH":
+				clientPatch.ServeHTTP(w, r)
+			default:
+				w.Header().Set("Allow", "GET, PATCH")
+				w.Header().Set("Cache-Control", "no-store")
+				w.WriteHeader(405)
+			}
+		}))
 		mux.Handle("/admin/clients/", clientReads)
 	}
 	addr := os.Getenv("TASKCLOUD_AUTH_ADDR")

@@ -199,6 +199,24 @@ func TestPostgresAdminReads(t *testing.T) {
 		if json.Unmarshal(got["client_id"], &id) != nil || id == "" || string(got["active"]) != "true" {
 			t.Fatal("registration missing ID/active")
 		}
+		ph := authprofile.NewClientPatchHandler(issuer, keys, users, clients)
+		change := func(body string, want int) {
+			t.Helper()
+			r := httptest.NewRequest("PATCH", cp+"/"+id, strings.NewReader(body))
+			r.Header.Set("Authorization", "Bearer "+pair.AccessToken)
+			r.Header.Set("Content-Type", "application/json")
+			w := httptest.NewRecorder()
+			ph.ServeHTTP(w, r)
+			if w.Code != want {
+				t.Fatalf("client patch status %d want %d", w.Code, want)
+			}
+		}
+		change(`{"client_type":"public"}`, 400)
+		change(`{"client_name":"Renamed","description":null,"active":false}`, 200)
+		if c, e := clients.ByID(ctx, id); e != nil || c == nil || c.Active || c.Name != "Renamed" || c.Description != nil {
+			t.Fatal("client patch did not persist")
+		}
+
 		var secret *string
 		if json.Unmarshal(got["client_secret"], &secret) != nil || (typ == "public") != (secret == nil) {
 			t.Fatal("incorrect one-time secret policy")
