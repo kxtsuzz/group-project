@@ -76,25 +76,46 @@ func TestProjectArchiveLifecycle(t *testing.T) {
 		mux.ServeHTTP(w, r)
 		return w
 	}
-	confirm := "confirm_name=" + url.QueryEscape(name)
+	confirm := "selected_id=" + key + "&confirm=archive"
 	archive := path + "/archive"
+	choices := func(w *httptest.ResponseRecorder, ids ...string) {
+		t.Helper()
+		h := w.Body.String()
+		at := strings.Index(h, `<dialog id="archive-project"`)
+		if w.Code != 200 || at < 0 {
+			t.Fatalf("missing project chooser: status=%d", w.Code)
+		}
+		h = h[at:]
+		end := strings.Index(h, "</select>")
+		if end < 0 {
+			t.Fatal("missing chooser end")
+		}
+		h = h[:end]
+		for _, id := range []string{"alice-0", "alice-1", "bob-0", "carol-0"} {
+			want := false
+			for _, v := range ids {
+				if v == id {
+					want = true
+				}
+			}
+			if strings.Contains(h, `value="`+id+`"`) != want {
+				t.Fatalf("wrong selectable ID: %s, want %t", id, want)
+			}
+		}
+	}
 	for _, lang := range []string{"ru", "en"} {
 		alice.prefs.Language = lang
 		bob.prefs.Language = lang
 		for _, role := range []string{admin, editor, viewer} {
 			a.teams[key].Members["bob"] = member{Name: "Bob", Role: role}
-			if w := req("GET", path, "bob", ""); w.Code != 200 || strings.Contains(w.Body.String(), `name="confirm_name"`) {
-				t.Fatalf("unexpected archive form: %s %s", role, lang)
-			}
+			choices(req("GET", path, "bob", ""), "bob-0")
 			if w := req("POST", archive, "bob", confirm); w.Code != 403 {
 				t.Fatalf("archive as %s: %d", role, w.Code)
 			}
 		}
-		if w := req("GET", path, "alice", ""); w.Code != 200 || !strings.Contains(w.Body.String(), `name="confirm_name"`) {
-			t.Fatalf("owner form missing: %s", lang)
-		}
+		choices(req("GET", path, "alice", ""), "alice-0", "alice-1")
 	}
-	for _, body := range []string{"", "confirm_name=", "confirm_name=Wrong"} {
+	for _, body := range []string{"", "confirm_name=Archive+fixture", "selected_id=alice-0", "confirm=archive", "selected_id=alice-1&confirm=archive", confirm + "&selected_id=alice-0", confirm + "&confirm=archive", confirm + "&extra=x", "selected_id=alice-0&confirm=no"} {
 		if w := req("POST", archive, "alice", body); w.Code != 400 {
 			t.Fatalf("bad confirmation: %d", w.Code)
 		}
@@ -108,6 +129,7 @@ func TestProjectArchiveLifecycle(t *testing.T) {
 	if w := req("GET", path, "alice", ""); w.Code != 200 {
 		t.Fatal("project changed before confirmation")
 	}
+	choices(req("GET", "/projects/alice-1", "alice", ""), "alice-0", "alice-1")
 	download := path + "/tasks/1/files/f"
 	if w := req("GET", download, "alice", ""); w.Code != 200 || w.Body.String() != "bytes" {
 		t.Fatal("fixture attachment unreachable")
@@ -156,7 +178,7 @@ func TestProjectArchiveLifecycle(t *testing.T) {
 	if w := req("GET", "/projects/alice-1", "alice", ""); w.Code != 200 || !strings.Contains(w.Body.String(), "Still active") || strings.Contains(w.Body.String(), name) {
 		t.Fatal("surviving board renumbered or archived project still listed")
 	}
-	if w := req("POST", "/projects/alice-1/archive", "alice", "confirm_name=Still+active"); w.Code != 303 {
+	if w := req("POST", "/projects/alice-1/archive", "alice", "selected_id=alice-1&confirm=archive"); w.Code != 303 {
 		t.Fatal("could not archive last project")
 	}
 	if w := req("GET", "/projects", "alice", ""); w.Code != 200 || strings.Contains(w.Body.String(), name) {
@@ -165,6 +187,9 @@ func TestProjectArchiveLifecycle(t *testing.T) {
 	a.teams["carol-0"] = team{Name: name, Members: map[string]member{"carol": {Name: "Carol", Role: owner}, "alice": {Name: "Alice", Role: viewer}}}
 	if w := req("GET", "/projects", "alice", ""); w.Code != 302 || w.Header().Get("Location") != "/projects/carol-0" {
 		t.Fatal("active shared project should open when no active owned boards remain")
+	}
+	if w := req("GET", "/projects/carol-0", "alice", ""); w.Code != 200 || strings.Contains(w.Body.String(), `name="selected_id"`) {
+		t.Fatal("ownerless shared view offered archive target")
 	}
 	if w := req("GET", "/projects/carol-0", "carol", ""); w.Code != 200 {
 		t.Fatal("other owner's project affected")
@@ -189,7 +214,8 @@ func TestProjectArchiveWriteFailure(t *testing.T) {
 	if err = os.Mkdir(b.path+".archived.json.tmp", 0700); err != nil {
 		t.Fatal(err)
 	}
-	r := httptest.NewRequest("POST", "/projects/0/archive", strings.NewReader(url.Values{"confirm_name": {b.name}}.Encode()))
+	r := httptest.NewRequest("POST", "/projects/0/archive", strings.NewReader(url.Values{"selected_id": {"0"}, "confirm": {"archive"}}.Encode()))
+	r.SetPathValue("project", "0")
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	res := httptest.NewRecorder()
 	if b.archiveProject(res, r) || b.archived || res.Code != 500 {
