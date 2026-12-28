@@ -134,3 +134,5 @@ footer {flex-wrap:wrap}
 .danger {order:-1;margin-right:auto;background:#ffe3e8;color:#a21c3a}
 .danger:hover {background:#a21c3a;color:white}
 @media(max-width:800px){.board{grid-template-columns:1fr}section{flex-wrap:wrap}main{margin-top:24px}}
+
+#archive-project {box-sizing:border-box;width:min(390px,calc(100% - 24px));max-width:100%}

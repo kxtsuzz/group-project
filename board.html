@@ -11,7 +11,7 @@
 </select>
 <button class="add" onclick="document.getElementById('project').showModal()">＋ {{$.UI.T "Новый проект"}}</button>
 {{if .UI.Account}}<a href="/projects/{{.Current}}/team">{{$.UI.T "Команда"}}</a>{{end}}
-{{if eq .Rights.Role "Владелец"}}<button type="button" class="add archive-open" onclick="const d=document.getElementById('archive-project'); d.querySelector('form').reset(); d.querySelector('.archive-submit').disabled=true; d.showModal()">{{$.UI.T "Удалить проект"}}</button>{{end}}
+{{if .ArchiveChoices}}<button type="button" class="add archive-open" onclick="openArchive()">{{$.UI.T "Удалить проект"}}</button>{{end}}
 </nav>
 {{template "profile" .UI}}</header>
 <main>
@@ -87,12 +87,30 @@
 <small id="edit-project-description-hint">{{$.UI.T "Необязательно, до 1000 символов"}}</small>
 <footer><button type="button" class="add" onclick="this.closest('dialog').close()">{{$.UI.T "Отмена"}}</button><button type="submit">{{$.UI.T "Сохранить"}}</button></footer>
 </form></dialog>{{end}}
-{{if eq .Rights.Role "Владелец"}}<dialog id="archive-project" aria-labelledby="archive-heading" aria-describedby="archive-warning"><form method="post" action="/projects/{{.Current}}/archive">
-<h2 id="archive-heading">{{$.UI.T "Удалить проект"}}: {{index .Names .Current}}</h2>
-<p id="archive-warning">{{$.UI.T "Все участники, включая владельца, потеряют доступ. Данные останутся на диске."}}</p>
-<label>{{$.UI.T "Введи точное название проекта"}}: <strong id="archive-confirm-title">{{index .Names .Current}}</strong><input required name="confirm_name" oninput="this.form.querySelector('.archive-submit').disabled = this.value !== document.getElementById('archive-confirm-title').textContent" autocomplete="off" spellcheck="false"></label>
-<footer><button autofocus type="button" class="add" onclick="this.closest('dialog').close()">{{$.UI.T "Отмена"}}</button><button type="submit" class="archive-submit" disabled>{{$.UI.T "Удалить проект"}}</button></footer>
-</form></dialog>{{end}}
+{{if .ArchiveChoices}}<dialog id="archive-project" aria-labelledby="archive-heading">
+<h2 id="archive-heading">{{$.UI.T "Удалить проект"}}</h2>
+<div id="archive-pick">
+<label>{{$.UI.T "Выберите проект"}}<select id="archive-choice" autofocus><option value="">{{$.UI.T "Выберите проект"}}</option>
+{{range .ArchiveChoices}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select></label>
+<footer><button type="button" class="add" onclick="this.closest('dialog').close()">{{$.UI.T "Отмена"}}</button><button id="archive-next" type="button" disabled>{{$.UI.T "Продолжить"}}</button></footer>
+</div>
+<form id="archive-final" method="post" hidden>
+<p><strong id="archive-target"></strong></p>
+<p>{{$.UI.T "Все участники, включая владельца, потеряют доступ. Данные останутся на диске."}}</p>
+<input type="hidden" name="selected_id"><input type="hidden" name="confirm" value="archive">
+<footer><button type="button" class="add" id="archive-back">{{$.UI.T "Назад"}}</button><button id="archive-cancel" type="button" class="add" onclick="this.closest('dialog').close()">{{$.UI.T "Отмена"}}</button><button type="submit" class="archive-submit" disabled>{{$.UI.T "Удалить"}}</button></footer>
+</form></dialog>
+<script>
+{
+ const dialog=document.getElementById('archive-project'),pick=document.getElementById('archive-pick'),choice=document.getElementById('archive-choice'),next=document.getElementById('archive-next'),form=document.getElementById('archive-final'),submit=form.querySelector('[type=submit]')
+ function selectStep(){form.hidden=true;submit.disabled=true;form.removeAttribute('action');form.elements.selected_id.value='';pick.hidden=false;next.disabled=!choice.value;choice.focus()}
+ window.openArchive=()=>{choice.selectedIndex=0;selectStep();dialog.showModal();choice.focus()}
+ choice.onchange=()=>{next.disabled=!choice.value}
+ next.onclick=()=>{if(!choice.value)return;document.getElementById('archive-target').textContent=choice.selectedOptions[0].textContent;form.elements.selected_id.value=choice.value;form.action='/projects/'+encodeURIComponent(choice.value)+'/archive';pick.hidden=true;form.hidden=false;submit.disabled=false;document.getElementById('archive-cancel').focus()}
+ form.onsubmit=e=>{if(form.hidden || !choice.value || form.elements.selected_id.value!==choice.value)e.preventDefault()}
+ document.getElementById('archive-back').onclick=selectStep
+}
+</script>{{end}}
 <dialog id="column" aria-labelledby="column-heading"><form action="/projects/{{.Current}}/columns" method="post">
 <h2 id="column-heading">{{$.UI.T "Новая колонка"}}</h2>
 <input type="hidden" name="id">

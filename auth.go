@@ -167,7 +167,7 @@ func (a *auth) board(w http.ResponseWriter, r *http.Request) {
 			people[id] = m.Name
 		}
 	}
-	target.handle(w, r, i, space.ui(), a.projects(space), rights, people)
+	target.handle(w, r, i, space.ui(), a.projects(space), rights, people, a.archiveChoices(space))
 }
 
 func (a *auth) showLogin(w http.ResponseWriter, r *http.Request) {
@@ -298,4 +298,19 @@ func (a *auth) logout(w http.ResponseWriter, r *http.Request) {
 	cookie(w, "auth_session_id", "", -1)
 	cookie(w, "join_pending", "", -1)
 	http.Redirect(w, r, "/login", 303)
+}
+
+type archiveChoice struct{ ID, Name string }
+
+// Caller holds a.mu. Enumerate the session owner's boards, never the viewed team's.
+func (a *auth) archiveChoices(space *Workspace) []archiveChoice {
+	var choices []archiveChoice
+	for i, b := range space.boards {
+		key := space.key(i)
+		target, _, membership := a.resolve(space, key)
+		if target == space && membership.Members[space.user()].Role == owner {
+			choices = append(choices, archiveChoice{ID: key, Name: b.name})
+		}
+	}
+	return choices
 }

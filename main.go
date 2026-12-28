@@ -108,7 +108,7 @@ func boardPath(i int) string {
 	return "board-" + strconv.Itoa(i) + ".json"
 }
 
-func (s *Workspace) handle(w http.ResponseWriter, r *http.Request, i int, ui profileUI, names map[string]string, rights access, people map[string]string) {
+func (s *Workspace) handle(w http.ResponseWriter, r *http.Request, i int, ui profileUI, names map[string]string, rights access, people map[string]string, choices []archiveChoice) {
 	s.mu.Lock()
 	b := s.boards[i]
 	if r.Method == "POST" {
@@ -152,18 +152,19 @@ func (s *Workspace) handle(w http.ResponseWriter, r *http.Request, i int, ui pro
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	if err := page.Execute(w, struct {
-		Columns     []string
-		Groups      [][]Task
-		Total       int
-		Names       map[string]string
-		Current     string
-		Order       []int
-		Done        int
-		UI          profileUI
-		Rights      access
-		People      map[string]string
-		Description string
-	}{columns, groups, total, names, r.PathValue("project"), order, order[len(order)-1], ui, rights, people, description}); err != nil {
+		Columns        []string
+		Groups         [][]Task
+		Total          int
+		Names          map[string]string
+		Current        string
+		Order          []int
+		Done           int
+		UI             profileUI
+		Rights         access
+		People         map[string]string
+		Description    string
+		ArchiveChoices []archiveChoice
+	}{columns, groups, total, names, r.PathValue("project"), order, order[len(order)-1], ui, rights, people, description, choices}); err != nil {
 		log.Print(err)
 	}
 }

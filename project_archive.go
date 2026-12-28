@@ -35,9 +35,10 @@ func (b *Board) archiveProject(w http.ResponseWriter, r *http.Request) bool {
 	if !parseProjectForm(w, r) {
 		return false
 	}
-	vals := r.PostForm["confirm_name"]
-	if len(r.PostForm) != 1 || len(vals) != 1 || vals[0] != b.name {
-		uiError(w, r, "Введи точное название проекта", 400)
+	selected, confirm := r.PostForm["selected_id"], r.PostForm["confirm"]
+	project := r.PathValue("project")
+	if len(r.PostForm) != 2 || project == "" || len(selected) != 1 || selected[0] != project || len(confirm) != 1 || confirm[0] != "archive" {
+		uiError(w, r, "Подтвердите выбранный проект", 400)
 		return false
 	}
 	if !b.archived {

@@ -16,6 +16,10 @@ func (ui profileUI) Column(id int, name string) string {
 }
 
 var english = map[string]string{
+	"Продолжить":      "Continue",
+	"Выберите проект": "Choose a project",
+	"Назад":           "Back",
+	"Подтвердите выбранный проект":   "Confirm the selected project",
 	"Не удалось архивировать проект": "Could not archive the project",
 	"Удалить проект":                 "Delete project",
 	"Все участники, включая владельца, потеряют доступ. Данные останутся на диске.": "Everyone, including the owner, will lose access. The data will remain on disk.",
