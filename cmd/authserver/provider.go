@@ -29,6 +29,9 @@ func configuredProviders(issuer string) (map[string]provider, error) {
 			return nil, errors.New("incomplete OAuth credentials for " + name)
 		}
 		p := provider{Config: oauth2.Config{ClientID: id, ClientSecret: secret, RedirectURL: issuer + "/oauth2/callback/" + name}}
+		if issuer == "https://127.0.0.1:9443" && os.Getenv("TASKCLOUD_LOCAL_CALLBACK") == "1" {
+			p.RedirectURL = "http://127.0.0.1:8787/oauth2/callback/" + name
+		}
 		if name == "github" {
 			p.Endpoint = oauth2.Endpoint{AuthURL: "https://github.com/login/oauth/authorize", TokenURL: "https://github.com/login/oauth/access_token", AuthStyle: oauth2.AuthStyleInParams}
 			p.profile = "https://api.github.com/user"
