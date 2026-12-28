@@ -41,6 +41,7 @@ var page = templates("board.html", template.FuncMap{
 })
 
 type Board struct {
+	children    []*Board
 	archived    bool
 	description string
 	columns     []string
@@ -110,9 +111,23 @@ func boardPath(i int) string {
 
 func (s *Workspace) handle(w http.ResponseWriter, r *http.Request, i int, ui profileUI, names map[string]string, rights access, people map[string]string, choices []archiveChoice) {
 	s.mu.Lock()
-	b := s.boards[i]
+	primary := s.boards[i]
+	b, boardID, ok := primary.boardByPath(r.PathValue("board"))
+	if !ok {
+		s.mu.Unlock()
+		http.NotFound(w, r)
+		return
+	}
 	if r.Method == "POST" {
 		defer s.mu.Unlock()
+		if strings.HasSuffix(r.URL.Path, "/boards") {
+			if !rights.Manage {
+				uiError(w, r, "Недостаточно прав для изменения проекта", 403)
+				return
+			}
+			primary.createChild(w, r)
+			return
+		}
 		if strings.HasSuffix(r.URL.Path, "/description") {
 			if !rights.Manage {
 				uiError(w, r, "Недостаточно прав для изменения проекта", http.StatusForbidden)
@@ -128,7 +143,9 @@ func (s *Workspace) handle(w http.ResponseWriter, r *http.Request, i int, ui pro
 		b.change(w, r, people)
 		return
 	}
-	description := b.description
+	description := primary.description
+	boardChoices := primary.choices(r, ui)
+	boardTitle := boardChoices[boardID].Name
 	columns := b.columns
 	tasks := append([]Task(nil), b.tasks...)
 	s.mu.Unlock()
@@ -164,7 +181,11 @@ func (s *Workspace) handle(w http.ResponseWriter, r *http.Request, i int, ui pro
 		People         map[string]string
 		Description    string
 		ArchiveChoices []archiveChoice
-	}{columns, groups, total, names, r.PathValue("project"), order, order[len(order)-1], ui, rights, people, description, choices}); err != nil {
+		BoardBase      string
+		BoardID        int
+		BoardChoices   []boardChoice
+		BoardTitle     string
+	}{columns, groups, total, names, r.PathValue("project"), order, order[len(order)-1], ui, rights, people, description, choices, boardBaseFor(r), boardID, boardChoices, boardTitle}); err != nil {
 		log.Print(err)
 	}
 }
@@ -233,10 +254,10 @@ func (b *Board) changeColumn(w http.ResponseWriter, r *http.Request) {
 	}
 	b.columns = next
 	if remove {
-		http.Redirect(w, r, "/projects/"+r.PathValue("project"), 303)
+		http.Redirect(w, r, boardBaseFor(r), 303)
 		return
 	}
-	http.Redirect(w, r, "/projects/"+r.PathValue("project")+"#column-"+strconv.Itoa(id), 303)
+	http.Redirect(w, r, boardBaseFor(r)+"#column-"+strconv.Itoa(id), 303)
 }
 
 func (b *Board) change(w http.ResponseWriter, r *http.Request, people map[string]string) {
@@ -318,10 +339,10 @@ func (b *Board) change(w http.ResponseWriter, r *http.Request, people map[string
 	}
 	b.tasks = next
 	if remove {
-		http.Redirect(w, r, "/projects/"+r.PathValue("project"), 303)
+		http.Redirect(w, r, boardBaseFor(r), 303)
 		return
 	}
-	http.Redirect(w, r, "/projects/"+r.PathValue("project")+"#task-"+strconv.Itoa(id), http.StatusSeeOther)
+	http.Redirect(w, r, boardBaseFor(r)+"#task-"+strconv.Itoa(id), http.StatusSeeOther)
 }
 
 func loadWorkspace(dir, account string) (*Workspace, error) {
@@ -352,27 +373,10 @@ func loadWorkspace(dir, account string) (*Workspace, error) {
 		if err := b.loadDescription(); err != nil {
 			return nil, err
 		}
-		if raw, err := os.ReadFile(b.path + ".columns.json"); err == nil {
-			if json.Unmarshal(raw, &b.columns) != nil || len(b.columns) <= doneID || strings.Join(b.columns, "") == "" {
-				return nil, errors.New("Проверьте колонки доски")
-			}
-		} else if !os.IsNotExist(err) {
+		if err := b.loadContent(); err != nil {
 			return nil, err
 		}
-		data, err := os.ReadFile(b.path)
-		if err == nil {
-			if err = json.Unmarshal(data, &b.tasks); err != nil {
-				return nil, err
-			}
-			for i, t := range b.tasks {
-				if t.ID == 0 {
-					continue
-				}
-				if t.ID != i+1 || t.Column < 0 || t.Column >= len(b.columns) || b.columns[t.Column] == "" {
-					return nil, errors.New("Проверьте данные доски")
-				}
-			}
-		} else if !os.IsNotExist(err) {
+		if err := b.loadChildren(); err != nil {
 			return nil, err
 		}
 		s.boards = append(s.boards, b)
@@ -382,6 +386,7 @@ func loadWorkspace(dir, account string) (*Workspace, error) {
 
 func main() {
 	a := newAuth()
+	registerNestedBoardRoutes(a)
 	http.Handle("GET /{$}", http.RedirectHandler("/projects", 302))
 	http.HandleFunc("GET /projects/{project}", a.board)
 	http.HandleFunc("GET /projects", a.projectHome)

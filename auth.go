@@ -13,7 +13,7 @@ import (
 	"log"
 	"net/http"
 	"os"
-	"strconv"
+
 	"strings"
 	"sync"
 	"time"
@@ -131,8 +131,7 @@ func (a *auth) board(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	key := r.PathValue("project")
-	if i, err := strconv.Atoi(key); space.account != "" && err == nil && i >= 0 && i < len(space.boards) && !space.boards[i].archived && r.Method == "GET" {
-		http.Redirect(w, r, "/projects/"+space.key(i), 302)
+	if redirectProjectAlias(w, r, space) {
 		return
 	}
 	target, i, t := a.resolve(space, key)
@@ -140,7 +139,7 @@ func (a *auth) board(w http.ResponseWriter, r *http.Request) {
 		uiError(w, r, "Нет доступа к проекту", 403)
 		return
 	}
-	if strings.HasSuffix(r.URL.Path, "/archive") {
+	if r.PathValue("board") == "" && strings.HasSuffix(r.URL.Path, "/archive") {
 		if r.Method != "POST" || target != space || t.Members[space.user()].Role != owner {
 			uiError(w, r, "Недостаточно прав", 403)
 			return
@@ -152,12 +151,12 @@ func (a *auth) board(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	if strings.HasSuffix(r.URL.Path, "/team") {
+	if r.PathValue("board") == "" && strings.HasSuffix(r.URL.Path, "/team") {
 		a.manage(w, r, space, key, t)
 		return
 	}
 	rights := permissions(t.Members[space.user()].Role)
-	if r.Method == "POST" && (!rights.Edit || strings.HasSuffix(r.URL.Path, "/columns") && !rights.Manage) {
+	if r.Method == "POST" && (!rights.Edit || (strings.HasSuffix(r.URL.Path, "/columns") || r.Pattern == "POST /projects/{project}/boards") && !rights.Manage) {
 		uiError(w, r, "Недостаточно прав для изменения проекта", 403)
 		return
 	}

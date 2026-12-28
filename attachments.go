@@ -111,7 +111,10 @@ func (a *auth) lookupFile(r *http.Request) (string, Attachment, bool) {
 	if target == nil {
 		return "", Attachment{}, false
 	}
-	b := target.boards[i]
+	b, _, ok := target.boards[i].boardByPath(r.PathValue("board"))
+	if !ok {
+		return "", Attachment{}, false
+	}
 	id, err := strconv.Atoi(r.PathValue("id"))
 	if err == nil && id > 0 && id <= len(b.tasks) && b.tasks[id-1].ID == id {
 		for _, f := range b.tasks[id-1].Files {
@@ -124,6 +127,16 @@ func (a *auth) lookupFile(r *http.Request) (string, Attachment, bool) {
 }
 
 func (a *auth) download(w http.ResponseWriter, r *http.Request) {
+	a.mu.Lock()
+	s := a.spaces["local"]
+	if sid := readCookie(r, "session_id"); sid != "" {
+		s = a.sessions[sid].space
+	}
+	redirected := redirectProjectAlias(w, r, s)
+	a.mu.Unlock()
+	if redirected {
+		return
+	}
 	path, f, ok := a.lookupFile(r)
 	if !ok {
 		http.NotFound(w, r)
