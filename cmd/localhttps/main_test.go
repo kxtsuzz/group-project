@@ -14,7 +14,7 @@ func TestLocalRoutes(t *testing.T) {
 	for _, tc := range []struct {
 		path string
 		want int
-	}{{"/oauth2/callback/yandex", 202}, {"/oauth2/token", 202}, {"/login/callback", 201}, {"/login", 201}, {"/.well-known/oauth-authorization-server", 202}} {
+	}{{"/oauth2/callback/yandex", 202}, {"/oauth2/token", 202}, {"/admin/users", 202}, {"/api/v1/admin/users", 201}, {"/api/v1/users/me", 201}, {"/login/callback", 201}, {"/login", 201}, {"/.well-known/oauth-authorization-server", 202}} {
 		w := httptest.NewRecorder()
 		mux.ServeHTTP(w, httptest.NewRequest("GET", "https://"+addr+tc.path, nil))
 		if w.Code != tc.want {

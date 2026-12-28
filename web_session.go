@@ -114,7 +114,14 @@ func (a *auth) webRequest(w http.ResponseWriter, r *http.Request) bool {
 	if path == "/login/code/poll" {
 		return true
 	}
-	if strings.HasPrefix(path, "/api/") || strings.HasPrefix(path, "/pg/") || path == "/board.css" || path == "/login/callback" || path == "/logout" || path == "/logout/all" {
+	if strings.HasPrefix(path, "/api/") {
+		if len(r.Header.Values("Authorization")) > 0 {
+			return true
+		}
+		a.web.browserAPI(w, r, http.DefaultServeMux)
+		return false
+	}
+	if strings.HasPrefix(path, "/pg/") || path == "/board.css" || path == "/login/callback" || path == "/logout" || path == "/logout/all" {
 		return true
 	}
 	public := path == "/login" || path == "/auth/login" || strings.HasPrefix(path, "/join/")

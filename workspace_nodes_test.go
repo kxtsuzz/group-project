@@ -52,7 +52,7 @@ func TestWorkspaceNode(t *testing.T) {
 	defer srv.Close()
 	sid := "-"
 	if os.Getenv("TC_NODE_LOGIN") == "1" {
-		s := webSession{UserID: user, Expires: time.Now().Add(time.Minute).Unix()}
+		s := webSession{UserID: user, Expires: time.Now().Add(5 * time.Minute).Unix()}
 		s.RefreshToken = "fixture"
 		w := httptest.NewRecorder()
 		if !a.web.saveSession(w, httptest.NewRequest("GET", "/", nil), s) {

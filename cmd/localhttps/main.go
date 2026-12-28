@@ -40,7 +40,7 @@ func routes(web, auth http.Handler) http.Handler {
 			http.Error(w, "Invalid host", 400)
 			return
 		}
-		if strings.HasPrefix(r.URL.Path, "/oauth2/") || strings.HasPrefix(r.URL.Path, "/users/") || r.URL.Path == "/.well-known/oauth-authorization-server" {
+		if strings.HasPrefix(r.URL.Path, "/oauth2/") || strings.HasPrefix(r.URL.Path, "/users/") || strings.HasPrefix(r.URL.Path, "/admin/") || r.URL.Path == "/.well-known/oauth-authorization-server" {
 			auth.ServeHTTP(w, r)
 			return
 		}
