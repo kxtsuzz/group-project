@@ -99,8 +99,8 @@ std::string core_request(const std::string& method,const std::string& path,const
     if(exchange.status!=200)throw std::runtime_error("Token exchange rejected (HTTP "+std::to_string(exchange.status)+")");
     std::string token;
     try{auto j=Json::parse(exchange.body);
-        if(j.at("token_type").str()!="Bearer"||j.at("issued_token_type").str()!="urn:ietf:params:oauth:token-type:access_token"||j.at("scope").str()!="core:read:write")fail("Invalid token exchange response");
-        token=j.at("access_token").str();
+        if(j.at("token_type").get<std::string>()!="Bearer"||j.at("issued_token_type").get<std::string>()!="urn:ietf:params:oauth:token-type:access_token"||j.at("scope").get<std::string>()!="core:read:write")fail("Invalid token exchange response");
+        token=j.at("access_token").get<std::string>();
     }catch(...){fail("Invalid token exchange response");}
     if(token.empty()||token.size()>32768||std::count(token.begin(),token.end(),'.')!=2)fail("Invalid exchange token");
     for(unsigned char c:token)if(!alpha_num(c)&&c!='-'&&c!='_'&&c!='.')fail("Invalid exchange token");
