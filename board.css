@@ -148,3 +148,5 @@ footer {flex-wrap:wrap}
 .card-meta{margin:.5rem 0;color:#555c75;font-size:.8rem}.card-meta div{display:flex;align-items:baseline;gap:.4rem;flex-wrap:wrap}.card-meta dt{font-weight:600}.card-meta dd{margin:0;overflow-wrap:anywhere}.task .card-meta time{display:inline;padding:0;background:none;color:inherit;font:inherit}
 
 .column-cards{padding-inline-start:1.8rem;margin:0}.column-cards>li::marker{font-size:.82rem;font-weight:600;color:#555c75}.column-cards>li{min-width:0}
+
+.task-detail{box-sizing:border-box;max-width:48rem;padding:1rem;overflow-wrap:anywhere}.task-detail dl>div{padding:.6rem 0;border-bottom:1px solid #ddd}.task-detail dt{font-weight:600}.task-detail dd{margin:.2rem 0}.task-detail ul{margin:0;padding-inline-start:1.2rem}.detail-description{white-space:pre-wrap}.card-detail-link{color:inherit;text-decoration:underline;text-underline-offset:.15em}

@@ -16,6 +16,13 @@ func (ui profileUI) Column(id int, name string) string {
 }
 
 var english = map[string]string{
+	"Позиция в колонке": "Position in column",
+	"Автор":             "Author",
+	"Карточка":          "Card",
+	"Создана":           "Created",
+	"Имя недоступно":    "Name unavailable",
+	"Обновлена":         "Updated",
+	"Не указано":        "Not specified",
 	"Проект с таким названием уже есть":                   "A project with this name already exists",
 	"Переименовать проект":                                "Rename project",
 	"Прежняя колонка недоступна":                          "Previous column unavailable",

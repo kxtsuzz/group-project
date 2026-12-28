@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="{{.UI.Language}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{.Task.Title}} · TaskCloud</title><link rel="stylesheet" href="/board.css?v=16"></head>
+<body><header><strong><i></i> TaskCloud</strong>{{template "profile" .UI}}</header>
+<main class="task-detail"><a href="{{.BoardBase}}#task-{{.Task.ID}}">← {{$.UI.T "Вернуться к доске"}}</a>
+<p>{{.ProjectName}} · {{.BoardTitle}}</p><small>{{$.UI.T "Карточка"}} № {{.Task.ID}}</small><h1>{{.Task.Title}}</h1>
+<dl>
+<div><dt>{{$.UI.T "Описание"}}</dt><dd><span class="detail-description">{{with .Task.Description}}{{.}}{{else}}{{$.UI.T "Не указано"}}{{end}}</span></dd></div>
+<div><dt>{{$.UI.T "Колонка"}}</dt><dd>{{.ColumnName}}</dd></div><div><dt>{{$.UI.T "Позиция в колонке"}}</dt><dd>{{.Position}}</dd></div>
+<div><dt>{{$.UI.T "Исполнители"}}</dt><dd>{{if .Task.Assignees}}<ul>{{range .Task.Assignees}}<li>{{with index $.People .}}{{.}}{{else}}{{$.UI.T "Имя недоступно"}}{{end}}</li>{{end}}</ul>{{else}}{{$.UI.T "Не указано"}}{{end}}</dd></div>
+<div><dt>{{$.UI.T "Срок выполнения"}}</dt><dd>{{with .Task.Due}}<time datetime="{{.}}">{{.}}</time>{{else}}{{$.UI.T "Не указано"}}{{end}}</dd></div>
+<div><dt>{{$.UI.T "Метки"}}</dt><dd>{{if .Task.Labels}}<ul>{{range .Task.Labels}}<li>{{with index labels .}}{{$.UI.T .}}{{else}}{{.}}{{end}}</li>{{end}}</ul>{{else}}{{$.UI.T "Не указано"}}{{end}}</dd></div>
+<div><dt>{{$.UI.T "Вложения"}}</dt><dd>{{if .Task.Files}}<ul>{{range .Task.Files}}<li><a download href="{{$.BoardBase}}/tasks/{{$.Task.ID}}/files/{{.ID}}">{{.Name}}</a> · {{.DisplaySize}}</li>{{end}}</ul>{{else}}{{$.UI.T "Не указано"}}{{end}}</dd></div>
+<div><dt>{{$.UI.T "Автор"}}</dt><dd>{{with .Task.AuthorName}}{{.}}{{else}}{{$.UI.T "Не указано"}}{{end}}</dd></div>
+<div><dt>{{$.UI.T "Создана"}}</dt><dd>{{with .Task.CreatedAt}}<time class="card-stamp" datetime="{{.Format "2006-01-02T15:04:05Z07:00"}}">{{.Format "2006-01-02 15:04 UTC"}}</time>{{else}}{{$.UI.T "Не указано"}}{{end}}</dd></div><div><dt>{{$.UI.T "Обновлена"}}</dt><dd>{{with .Task.UpdatedAt}}<time class="card-stamp" datetime="{{.Format "2006-01-02T15:04:05Z07:00"}}">{{.Format "2006-01-02 15:04 UTC"}}</time>{{else}}{{$.UI.T "Не указано"}}{{end}}</dd></div>
+</dl></main><script>
+if(typeof Intl!=='undefined' && Intl.DateTimeFormat){const fmt=new Intl.DateTimeFormat(document.documentElement.lang||undefined,{year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});for(const el of document.querySelectorAll('.card-stamp')){const date=new Date(el.dateTime);if(!Number.isNaN(date.getTime()))el.textContent=fmt.format(date)}}
+</script></body></html>

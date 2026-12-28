@@ -36,7 +36,7 @@
 <div class="task" id="task-{{.ID}}">
 <div class="task-head"><small>№ {{.ID}}</small>
 {{if $.Rights.Edit}}<button type="button" class="add edit" aria-label="{{$.UI.T "Изменить задачу"}} № {{.ID}}" onclick="openTask({{$i}}, {{.}})">✎ {{$.UI.T "Изменить"}}</button>{{end}}</div>
-<h3>{{.Title}}</h3>
+<h3><a class="card-detail-link" href="{{$.BoardBase}}/tasks/{{.ID}}">{{.Title}}</a></h3>
 <dl class="card-meta">
 <div><dt>{{if eq $.UI.Language "en"}}Author{{else}}Автор{{end}}</dt><dd>{{if .AuthorName}}{{.AuthorName}}{{else}}—{{end}}</dd></div>
 <div><dt>{{if eq $.UI.Language "en"}}Created{{else}}Создана{{end}}</dt><dd>{{with .CreatedAt}}<time class="card-stamp" datetime="{{.Format "2006-01-02T15:04:05Z07:00"}}">{{.Format "2006-01-02 15:04 UTC"}}</time>{{else}}—{{end}}</dd></div>
