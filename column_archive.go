@@ -29,7 +29,7 @@ func (b *Board) activeColumns() []string {
 	return cols
 }
 func (b *Board) loadColumnArchive() error {
-	raw, err := os.ReadFile(b.path + ".archived-columns.json")
+	raw, err := readDocument(b.path + ".archived-columns.json")
 	if os.IsNotExist(err) {
 		return nil
 	}

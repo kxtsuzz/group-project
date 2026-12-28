@@ -63,7 +63,7 @@ func (b *Board) newChild(name string) *Board {
 	return &Board{name: name, path: b.path + ".board-" + strconv.Itoa(len(b.children)+1) + ".json", columns: []string{"К выполнению", "В работе", "Готово"}}
 }
 func (b *Board) loadChildren() error {
-	data, err := os.ReadFile(b.path + ".boards.json")
+	data, err := readDocument(b.path + ".boards.json")
 	if os.IsNotExist(err) {
 		return nil
 	}
@@ -116,7 +116,7 @@ func (b *Board) createChild(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, boardBaseFor(r)+"/boards/"+strconv.Itoa(len(b.children)), 303)
 }
 func (b *Board) loadContent() error {
-	if raw, err := os.ReadFile(b.path + ".columns.json"); err == nil {
+	if raw, err := readDocument(b.path + ".columns.json"); err == nil {
 		if json.Unmarshal(raw, &b.columns) != nil || len(b.columns) <= doneID || strings.Join(b.columns, "") == "" {
 			return errors.New("Проверьте колонки доски")
 		}
@@ -129,7 +129,7 @@ func (b *Board) loadContent() error {
 	if err := b.loadOrder(); err != nil {
 		return err
 	}
-	data, err := os.ReadFile(b.path)
+	data, err := readDocument(b.path)
 	if err == nil {
 		if err = json.Unmarshal(data, &b.tasks); err != nil {
 			return err

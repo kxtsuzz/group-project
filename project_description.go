@@ -47,7 +47,7 @@ func checkDescription(w http.ResponseWriter, r *http.Request, required bool) (st
 	return d, true
 }
 func (b *Board) loadDescription() error {
-	raw, err := os.ReadFile(b.path + ".description.json")
+	raw, err := readDocument(b.path + ".description.json")
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}

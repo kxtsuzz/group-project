@@ -110,15 +110,22 @@ func (a *auth) projects(s *Workspace) map[string]string {
 }
 
 func loadTeams() map[string]team {
-	teams := map[string]team{}
-	raw, err := os.ReadFile(teamFile)
-	if os.IsNotExist(err) {
-		return teams
-	}
-	if err != nil || json.Unmarshal(raw, &teams) != nil || teams == nil {
-		panic("Не удалось открыть список участников")
+	teams, err := readTeams()
+	if err != nil {
+		panic(err)
 	}
 	return teams
+}
+func readTeams() (map[string]team, error) {
+	teams := map[string]team{}
+	raw, err := readDocument(teamFile)
+	if os.IsNotExist(err) {
+		return teams, nil
+	}
+	if err != nil || json.Unmarshal(raw, &teams) != nil || teams == nil {
+		return nil, fmt.Errorf("Не удалось открыть список участников")
+	}
+	return teams, nil
 }
 
 // Copy before editing so a failed write cannot change permissions in memory.

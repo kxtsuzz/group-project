@@ -9,7 +9,7 @@ import (
 
 // A missing marker is the legacy active state. Anything but true is corruption, not an unarchive.
 func (b *Board) loadArchive() error {
-	raw, err := os.ReadFile(b.path + ".archived.json")
+	raw, err := readDocument(b.path + ".archived.json")
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}

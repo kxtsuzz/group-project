@@ -265,6 +265,9 @@ func save(path string, value any) error {
 	if err != nil {
 		return err
 	}
+	if work != nil {
+		return work.put(path, data)
+	}
 	if err = os.WriteFile(path+".tmp", data, 0600); err != nil {
 		return err
 	}
@@ -431,6 +434,9 @@ func (b *Board) change(w http.ResponseWriter, r *http.Request, people map[string
 }
 
 func loadWorkspace(dir, account string) (*Workspace, error) {
+	if work != nil {
+		return readWorkspace(dir, account)
+	}
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return nil, err
 	}
@@ -442,7 +448,7 @@ func readWorkspace(dir, account string) (*Workspace, error) {
 		return nil, err
 	}
 	names := []string{"Мой проект"}
-	if raw, err := os.ReadFile(dir + "projects.json"); err == nil {
+	if raw, err := readDocument(dir + "projects.json"); err == nil {
 		if json.Unmarshal(raw, &names) != nil || len(names) == 0 {
 			return nil, errors.New("Проверьте список проектов")
 		}
@@ -473,7 +479,7 @@ func readWorkspace(dir, account string) (*Workspace, error) {
 }
 
 func main() {
-	a := newAuth()
+	a := startWorkspace()
 	db, err := registerResourceCatalog(http.DefaultServeMux, a)
 	if err != nil {
 		log.Fatal(err)
@@ -510,5 +516,11 @@ func main() {
 	http.HandleFunc("POST /projects/{project}/tasks/{id}/edit", a.board)
 	http.HandleFunc("POST /projects/{project}/tasks/{id}/move", a.board)
 	log.Println(baseURL)
-	log.Fatal(http.ListenAndServe(host, http.NewCrossOriginProtection().Handler(http.HandlerFunc(a.serve))))
+	log.Fatal(http.ListenAndServe(host, http.NewCrossOriginProtection().Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if work == nil {
+			a.serve(w, r)
+		} else {
+			work.serve(a, w, r)
+		}
+	}))))
 }

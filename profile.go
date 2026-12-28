@@ -32,7 +32,7 @@ func (s *Workspace) ui() profileUI {
 }
 func (s *Workspace) readProfile() error {
 	s.prefs.Language = "ru"
-	raw, err := os.ReadFile(s.dir + "profile.json")
+	raw, err := readDocument(s.dir + "profile.json")
 	if os.IsNotExist(err) {
 		return nil
 	}

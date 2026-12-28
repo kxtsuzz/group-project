@@ -17,8 +17,10 @@ func (a *auth) teamOwner(who string, t team) *Workspace {
 		return ws
 	}
 	dir := "data/users/" + who + "/"
-	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
-		return nil
+	if work == nil {
+		if info, err := os.Stat(dir); err != nil || !info.IsDir() {
+			return nil
+		}
 	}
 	ws, err := readWorkspace(dir, t.Members[who].Name)
 	if err != nil {

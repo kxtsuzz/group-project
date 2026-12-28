@@ -105,6 +105,9 @@ func (a *auth) resourceWorkspace(uid string) (*Workspace, error) {
 	s := a.spaces[uid]
 	if s == nil {
 		dir := "data/users/" + uid + "/"
+		if work != nil {
+			return readWorkspace(dir, uid)
+		}
 		info, e := os.Stat(dir)
 		if os.IsNotExist(e) {
 			s = &Workspace{dir: dir, account: uid}

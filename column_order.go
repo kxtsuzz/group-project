@@ -50,7 +50,7 @@ func (b *Board) columnOrder(includeArchived bool) []int {
 	return out
 }
 func (b *Board) loadOrder() error {
-	raw, err := os.ReadFile(b.path + ".column-order.json")
+	raw, err := readDocument(b.path + ".column-order.json")
 	if os.IsNotExist(err) {
 		return nil
 	}
