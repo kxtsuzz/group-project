@@ -25,7 +25,7 @@ type mcpCapture struct {
 }
 
 func (m *mcpCapture) WriteHeader(n int) { m.status = n; m.ResponseWriter.WriteHeader(n) }
-func testMCPStdio(t *testing.T, ctx context.Context, service *httptest.Server, exe, subject, clientID, secret string, me, shared, foreign *Workspace, fromTelegram bool) {
+func testMCPStdio(t *testing.T, ctx context.Context, service *httptest.Server, exe, subject, clientID, secret string, me, shared, foreign *Workspace, fromTelegram bool, checkRoles func(mcpCall)) {
 	t.Helper()
 	if !filepath.IsAbs(exe) {
 		t.Fatal("MCP binary must be explicit absolute path")
@@ -135,6 +135,7 @@ func testMCPStdio(t *testing.T, ctx context.Context, service *httptest.Server, e
 		t.Fatal("MCP write/read or position mismatch")
 	}
 
+	checkRoles(call)
 	call("create_task", create(shared.key(0)), true)
 	call("create_task", create(foreign.key(0)), true)
 	mu.Lock()

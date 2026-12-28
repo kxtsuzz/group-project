@@ -137,6 +137,8 @@ func TestPostgresExchangeResourceVisibility(t *testing.T) {
 	api := newResourceAPI(issuer, db, a)
 	mux.Handle("/api/v1/projects", api)
 	mux.Handle("/api/v1/projects/", api)
+	mux.HandleFunc("POST /projects/{project}/tasks/{id}/move", a.board)
+	mux.HandleFunc("POST /projects/{project}/columns", a.board)
 	mux.HandleFunc("GET /projects/{project}/tasks/{id}", a.board)
 	mux.HandleFunc("GET /projects/{project}/boards/{board}/tasks/{id}", a.board)
 	a.sessions = map[string]session{"fixture-web": {space: me}}
@@ -235,7 +237,11 @@ func TestPostgresExchangeResourceVisibility(t *testing.T) {
 		testTelegramRepeat(t, ctx, srv, adapterPath, py, tgToken, u.ID, me)
 	}
 	if exe != "" {
-		testMCPStdio(t, ctx, srv, exe, p.AccessToken, c.ID, secret, me, host, foreign, combined)
+		testMCPStdio(t, ctx, srv, exe, p.AccessToken, c.ID, secret, me, host, foreign, combined, func(call mcpCall) {
+			if combined {
+				testClientRoles(t, ctx, srv, a, me, host, py, adapterPath, tgToken, call)
+			}
+		})
 	}
 	if combined {
 		visitor, e := users.ResolveVerified(ctx, authusers.Identity{IDP: "yandex", IDPUserID: "456", DisplayName: "Reader QA"})
