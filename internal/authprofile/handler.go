@@ -32,15 +32,20 @@ func failure(w http.ResponseWriter, status int, text, challenge string) {
 	}
 	reply(w, status, map[string]string{"error_description": text})
 }
-func NewHandler(issuer string, keys keySource, users userSource) http.Handler {
+
+const notFound = "Пользователь не найден"
+const invalid = `Bearer error="invalid_token"`
+
+type authorizedAction func(http.ResponseWriter, *http.Request, context.Context, *authusers.User)
+
+func withCaller(method, issuer string, keys keySource, users userSource, action authorizedAction) http.Handler {
 	const authNeeded = "Требуется аутентификация"
-	const notFound = "Пользователь не найден"
-	const invalid = `Bearer error="invalid_token"`
+
 	const scopeChallenge = `Bearer error="insufficient_scope", scope="core:read:write"`
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
-		if r.Method != http.MethodGet {
-			w.Header().Set("Allow", "GET")
+		if r.Method != method {
+			w.Header().Set("Allow", method)
 			w.WriteHeader(405)
 			return
 		}
@@ -100,6 +105,13 @@ func NewHandler(issuer string, keys keySource, users userSource) http.Handler {
 			failure(w, 403, "Пользователь заблокирован", "")
 			return
 		}
+		action(w, r, ctx, caller)
+	})
+}
+
+func NewHandler(issuer string, keys keySource, users userSource) http.Handler {
+	return withCaller(http.MethodGet, issuer, keys, users, func(w http.ResponseWriter, r *http.Request, ctx context.Context, caller *authusers.User) {
+		internal := func() { failure(w, 500, "Внутренняя ошибка сервера", "") }
 		if r.URL.Path == "/users/me" {
 			reply(w, 200, map[string]any{"user_id": caller.ID, "idp": caller.IDP, "display_name": caller.DisplayName, "system_role": caller.SystemRole, "created_at": caller.CreatedAt})
 			return
@@ -123,5 +135,34 @@ func NewHandler(issuer string, keys keySource, users userSource) http.Handler {
 			name += " (заблокирован)"
 		}
 		reply(w, 200, map[string]string{"user_id": target.ID, "display_name": name})
+	})
+}
+
+type sessionRevoker interface {
+	RevokeAll(context.Context, string) (int64, error)
+}
+
+// NewLogoutHandler invalidates only the authenticated caller's refresh sessions.
+func NewLogoutHandler(issuer string, keys keySource, users userSource, sessions sessionRevoker) http.Handler {
+	return withCaller(http.MethodPost, issuer, keys, users, func(w http.ResponseWriter, r *http.Request, ctx context.Context, caller *authusers.User) {
+		if r.URL.Path != "/users/me/logout" {
+			http.NotFound(w, r)
+			return
+		}
+		if sessions == nil {
+			failure(w, 500, "Внутренняя ошибка сервера", "")
+			return
+		}
+		count, err := sessions.RevokeAll(ctx, caller.ID)
+		switch {
+		case errors.Is(err, authsessions.ErrUserNotFound):
+			failure(w, 401, notFound, invalid)
+		case errors.Is(err, authsessions.ErrAccessDenied):
+			failure(w, 403, "Пользователь заблокирован", "")
+		case err != nil:
+			failure(w, 500, "Внутренняя ошибка сервера", "")
+		default:
+			reply(w, 200, map[string]int64{"deleted_sessions": count})
+		}
 	})
 }
