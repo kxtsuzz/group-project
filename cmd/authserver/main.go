@@ -60,8 +60,8 @@ func run(ctx context.Context) error {
 		mux.Handle("/users/me/logout", authprofile.NewLogoutHandler(issuer, store, authusers.Store{DB: db}, authsessions.Store{DB: db}))
 		mux.Handle("/users/{id}", profiles)
 		adminReads := authprofile.NewAdminReadHandler(issuer, store, authusers.Store{DB: db})
-		mux.Handle("/admin/users", adminReads)
-		mux.Handle("/admin/users/{id}", adminReads)
+		adminPatch := authprofile.NewAdminPatchHandler(issuer, store, authusers.Store{DB: db})
+		registerAdminRoutes(mux, adminReads, adminPatch)
 	}
 	addr := os.Getenv("TASKCLOUD_AUTH_ADDR")
 	if addr == "" {
@@ -92,4 +92,20 @@ func main() {
 		log.Print(err)
 		os.Exit(1)
 	}
+}
+
+func registerAdminRoutes(mux *http.ServeMux, adminReads, adminPatch http.Handler) {
+	mux.Handle("/admin/users", adminReads)
+	mux.HandleFunc("/admin/users/{id}", func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet:
+			adminReads.ServeHTTP(w, r)
+		case http.MethodPatch:
+			adminPatch.ServeHTTP(w, r)
+		default:
+			w.Header().Set("Cache-Control", "no-store")
+			w.Header().Set("Allow", "GET, PATCH")
+			w.WriteHeader(http.StatusMethodNotAllowed)
+		}
+	})
 }
