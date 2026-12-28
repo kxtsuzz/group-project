@@ -126,3 +126,25 @@ func TestWorkspacePostgres(t *testing.T) {
 		t.Fatal("legacy files modified")
 	}
 }
+
+func TestInitEmptyWorkspace(t *testing.T) {
+	_, db := workspaceTestDB(t)
+	if err := initEmptyWorkspace(t.Context(), db); err != nil {
+		t.Fatal(err)
+	}
+	if err := initEmptyWorkspace(t.Context(), db); err == nil {
+		t.Fatal("repeated initialization accepted")
+	}
+	previous := work
+	work = &workspaceStore{db: db}
+	defer func() { work = previous }()
+	v, err := work.begin(t.Context(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer work.tx.Rollback()
+	ws, err := readWorkspace("data/users/"+strings.Repeat("a", 64)+"/", "Fixture")
+	if err != nil || v != 1 || len(ws.boards) != 1 || len(ws.boards[0].tasks) != 0 {
+		t.Fatal("invalid starting workspace")
+	}
+}

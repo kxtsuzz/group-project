@@ -29,6 +29,13 @@ func startWorkspace() *auth {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
+	if len(os.Args) == 2 && os.Args[1] == "--workspace-init" {
+		if e := initEmptyWorkspace(ctx, db); e != nil {
+			log.Fatal(e)
+		}
+		log.Print("Empty workspace initialized")
+		os.Exit(0)
+	}
 	if len(os.Args) > 1 {
 		if len(os.Args) != 2 || (os.Args[1] != "--workspace-check" && os.Args[1] != "--workspace-import") {
 			log.Fatal("Unknown workspace command")

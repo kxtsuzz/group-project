@@ -55,6 +55,9 @@ func run(ctx context.Context) error {
 		return errors.New("authorization storage could not be initialized; check database connectivity, schema permissions and signing key state")
 	}
 
+	if len(os.Args) == 2 && os.Args[1] == "--init-db" {
+		return nil
+	}
 	mux := http.NewServeMux()
 	var devices *authstate.DeviceStore
 	if raw, enabled := os.LookupEnv("TASKCLOUD_DEVICE_REDIS_URL"); enabled {

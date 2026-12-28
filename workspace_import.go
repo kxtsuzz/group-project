@@ -22,11 +22,8 @@ func importWorkspace(ctx context.Context, db *sql.DB, root string, dry bool) (in
 		return 0, e
 	}
 	defer tx.Rollback()
-	_, e = tx.ExecContext(ctx, `CREATE TABLE taskcloud_workspace_version(singleton boolean PRIMARY KEY CHECK(singleton),revision bigint NOT NULL);
- INSERT INTO taskcloud_workspace_version VALUES(true,1);
- CREATE TABLE taskcloud_workspace_documents(key text PRIMARY KEY, body jsonb NOT NULL)`)
-	if e != nil {
-		return 0, errors.New("cannot create workspace tables; check permissions or existing migration")
+	if e = createWorkspaceTables(ctx, tx); e != nil {
+		return 0, e
 	}
 	count := 0
 	dirs := map[string]bool{"data/": true}
@@ -85,4 +82,25 @@ func importWorkspace(ctx context.Context, db *sql.DB, root string, dry bool) (in
 		return count, tx.Rollback()
 	}
 	return count, tx.Commit()
+}
+
+func createWorkspaceTables(ctx context.Context, tx *sql.Tx) error {
+	_, e := tx.ExecContext(ctx, `CREATE TABLE taskcloud_workspace_version(singleton boolean PRIMARY KEY CHECK(singleton),revision bigint NOT NULL);
+ INSERT INTO taskcloud_workspace_version VALUES(true,1);
+ CREATE TABLE taskcloud_workspace_documents(key text PRIMARY KEY, body jsonb NOT NULL)`)
+	if e != nil {
+		return errors.New("cannot create workspace tables; check permissions or existing migration")
+	}
+	return nil
+}
+func initEmptyWorkspace(ctx context.Context, db *sql.DB) error {
+	tx, e := db.BeginTx(ctx, nil)
+	if e != nil {
+		return e
+	}
+	defer tx.Rollback()
+	if e = createWorkspaceTables(ctx, tx); e != nil {
+		return e
+	}
+	return tx.Commit()
 }
