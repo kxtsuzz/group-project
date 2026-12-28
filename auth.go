@@ -11,6 +11,7 @@ import (
 	"html/template"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"os"
 
@@ -71,7 +72,7 @@ func newAuth() *auth {
 	http.HandleFunc("POST /projects/{project}/team", a.board)
 	http.HandleFunc("GET /auth/login", a.start)
 	http.HandleFunc("GET /oauth2/callback/{provider}", a.callback)
-	http.HandleFunc("POST /logout", a.logout)
+	http.HandleFunc("/logout", a.logout)
 	return a
 }
 
@@ -299,14 +300,28 @@ func profile(ctx context.Context, provider, token string) (string, string, bool)
 	return p.ID.String(), p.Login, true
 }
 func (a *auth) logout(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", "POST")
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
 	a.mu.Lock()
 	delete(a.sessions, readCookie(r, "session_id"))
 	delete(a.pending, readCookie(r, "auth_session_id"))
 	a.mu.Unlock()
-	cookie(w, "session_id", "", -1)
-	cookie(w, "auth_session_id", "", -1)
-	cookie(w, "join_pending", "", -1)
-	http.Redirect(w, r, "/login", 303)
+	// Plain HTTP is only intended for the standalone loopback version.
+	hostname := r.Host
+	if h, _, err := net.SplitHostPort(hostname); err == nil {
+		hostname = h
+	}
+	hostname = strings.Trim(hostname, "[]")
+	loopback := strings.EqualFold(hostname, "localhost") || net.ParseIP(hostname).IsLoopback()
+	for _, name := range []string{"session_id", "auth_session_id", "join_pending"} {
+		http.SetCookie(w, &http.Cookie{Name: name, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: r.TLS != nil || !loopback, MaxAge: -1})
+	}
+	w.Header().Set("Location", "/login")
+	w.WriteHeader(http.StatusFound)
 }
 
 type archiveChoice struct{ ID, Name string }
