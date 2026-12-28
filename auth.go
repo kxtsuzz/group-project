@@ -131,6 +131,7 @@ func (a *auth) board(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/login", 303)
 		return
 	}
+	r = withUILanguage(r, space.ui().Language)
 	if r.URL.Path == "/projects" {
 		space.create(w, r)
 		return

@@ -338,7 +338,7 @@ if(typeof Intl!=='undefined' && Intl.DateTimeFormat){
    }
    failure(status.dataset.uncertain)
   }
-  try{xhr.open('POST',form.action);xhr.setRequestHeader('Accept','application/json');xhr.send(data)}
+  try{xhr.open('POST',form.action);xhr.setRequestHeader('Accept','application/json');xhr.setRequestHeader('X-TaskCloud-UI-Language',document.documentElement.lang);xhr.send(data)}
   catch{failure(status.dataset.uncertain)}
  })
 })()

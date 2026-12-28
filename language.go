@@ -1,9 +1,27 @@
 package main
 
-import "net/http"
+import (
+	"context"
+	"net/http"
+)
+
+type uiLanguageKey struct{}
+
+func withUILanguage(r *http.Request, lang string) *http.Request {
+	return r.WithContext(context.WithValue(r.Context(), uiLanguageKey{}, lang))
+}
 
 func uiError(w http.ResponseWriter, r *http.Request, msg string, code int) {
-	ui := profileUI{Language: readCookie(r, "language")}
+	lang, _ := r.Context().Value(uiLanguageKey{}).(string)
+	if lang != "en" && lang != "ru" {
+		lang = readCookie(r, "language")
+		if jsonTaskSave(r) {
+			if h := r.Header.Get("X-TaskCloud-UI-Language"); h == "ru" || h == "en" {
+				lang = h
+			}
+		}
+	}
+	ui := profileUI{Language: lang}
 	if jsonTaskSave(r) {
 		sendTaskJSON(w, code, map[string]string{"error": ui.T(msg)})
 		return
