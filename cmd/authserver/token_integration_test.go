@@ -6,10 +6,15 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"github.com/alicebob/miniredis/v2"
 	_ "github.com/lib/pq"
+	"github.com/redis/go-redis/v9"
+	"golang.org/x/oauth2"
 	"kanban/internal/authclients"
 	"kanban/internal/authkeys"
+	"kanban/internal/authrequest"
 	"kanban/internal/authsessions"
+	"kanban/internal/authstate"
 	"kanban/internal/authusers"
 	"net/http"
 	"net/http/httptest"
@@ -150,4 +155,27 @@ func TestPostgresCombinedTokenEndpoint(t *testing.T) {
 		call(url.Values{"grant_type": {unsupported}}, 400, "unsupported_grant_type")
 	}
 	count()
+	rs := redis.NewClient(&redis.Options{Addr: miniredis.RunT(t).Addr()})
+	defer rs.Close()
+	mux = http.NewServeMux()
+	registerTokenRoute(mux, issuer, db, &authstate.DeviceStore{Redis: rs})
+	v := oauth2.GenerateVerifier()
+	req := authrequest.Request{ClientID: c.ID, Provider: "github", RedirectURI: c.RedirectURIs[0], ChallengeMethod: "S256", Challenge: oauth2.S256ChallengeFromVerifier(v), Resource: g.Resource, Scopes: g.Scopes}
+	code, err := (authstate.CodeStore{Redis: rs}).Issue(ctx, authstate.Authorization{Request: req, Identity: authusers.Identity{IDP: "github", IDPUserID: "12345"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	form := url.Values{"grant_type": {"authorization_code"}, "code": {code}, "resource": {g.Resource}, "redirect_uri": {req.RedirectURI}, "code_verifier": {v, v}}
+	call(form, 400, "invalid_request")
+	form.Set("code_verifier", v)
+	first := call(form, 200, "")
+	if first["expires_in"] != float64(300) || first["token_type"] != "Bearer" || first["refresh_token"] == nil {
+		t.Fatal("missing token fields")
+	}
+	jwt, _ := first["access_token"].(string)
+	verified, err := authsessions.VerifyAccess(jwt, issuer, g.Resource, time.Now(), public)
+	if err != nil || verified.Subject != u.ID || verified.ClientID != c.ID {
+		t.Fatal("wrong code grant")
+	}
+	call(form, 400, "invalid_grant")
 }

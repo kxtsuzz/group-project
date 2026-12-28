@@ -59,6 +59,12 @@ func registerTokenRoute(mux *http.ServeMux, issuer string, db *sql.DB, devices *
 			return
 		}
 		switch authgrant.Kind(g[0]) {
+		case authgrant.Code:
+			if devices == nil || devices.Redis == nil {
+				reject("unsupported_grant_type")
+				return
+			}
+			exchangeCode(w, r, params, db, authstate.CodeStore{Redis: devices.Redis}, signer)
 		case authgrant.Device:
 			if device == nil {
 				reject("unsupported_grant_type")

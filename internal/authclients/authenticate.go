@@ -19,8 +19,8 @@ func (s Store) AuthenticateRegistered(ctx context.Context, id string, secrets []
 		return Client{}, errMissingDB
 	}
 	var c Client
-	var grants, scopes, hash []byte
-	e := s.DB.QueryRowContext(ctx, "SELECT client_id,client_name,client_type,grant_types,allowed_scopes,client_secret_hash FROM oauth_clients WHERE client_id=$1 AND active", id).Scan(&c.ID, &c.Name, &c.Type, &grants, &scopes, &hash)
+	var grants, scopes, redirects, hash []byte
+	e := s.DB.QueryRowContext(ctx, "SELECT client_id,client_name,client_type,grant_types,allowed_scopes,redirect_uris,client_secret_hash FROM oauth_clients WHERE client_id=$1 AND active", id).Scan(&c.ID, &c.Name, &c.Type, &grants, &scopes, &redirects, &hash)
 	if errors.Is(e, sql.ErrNoRows) {
 		return Client{}, ErrInvalidCredentials
 	}
@@ -43,7 +43,7 @@ func (s Store) AuthenticateRegistered(ctx context.Context, id string, secrets []
 	default:
 		return Client{}, ErrInvalidCredentials
 	}
-	if json.Unmarshal(grants, &c.GrantTypes) != nil || json.Unmarshal(scopes, &c.AllowedScopes) != nil {
+	if json.Unmarshal(redirects, &c.RedirectURIs) != nil || json.Unmarshal(grants, &c.GrantTypes) != nil || json.Unmarshal(scopes, &c.AllowedScopes) != nil {
 		return Client{}, errors.New("authclients: malformed registration")
 	}
 	c.Active = true
