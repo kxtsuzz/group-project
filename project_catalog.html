@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="{{.UI.Language}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{$.UI.T "Каталог проектов"}} · TaskCloud</title><link rel="stylesheet" href="/board.css?v=17"></head>
+<body><header><strong><i></i> TaskCloud</strong>{{template "profile" .UI}}</header>
+<main class="project-catalog"><h1>{{$.UI.T "Каталог проектов"}}</h1>
+{{if .Projects}}<ul class="catalog-grid">{{range .Projects}}<li><h2><a href="/projects/{{.Key}}">{{.Name}}</a></h2>
+<p>{{if .Shared}}{{$.UI.T "Общий проект"}}{{else}}{{$.UI.T "Свой проект"}}{{end}}{{if .Role}} · {{$.UI.T .Role}}{{end}}</p>
+{{with .Description}}<p class="detail-description">{{.}}</p>{{end}}
+<h3>{{$.UI.T "Доски проекта"}}</h3><ul>{{range .Boards}}<li><a href="{{.URL}}">{{if eq .ID 0}}{{$.UI.T "Основная доска"}}{{else}}{{.Name}}{{end}}</a></li>{{end}}</ul>
+</li>{{end}}</ul>{{else}}<p>{{$.UI.T "Нет доступных проектов"}}</p>{{end}}
+<form method="post" action="/projects"><h2>{{$.UI.T "Новый проект"}}</h2>
+<label>{{$.UI.T "Название проекта"}}<input name="name" required pattern=".*\S.*"></label><label>{{$.UI.T "Описание проекта"}}<textarea name="description" rows="3" aria-describedby="catalog-help"></textarea></label>
+<small id="catalog-help">{{$.UI.T "Необязательно, до 1000 символов"}}</small><p><button type="submit">{{$.UI.T "Создать"}}</button></p></form></main></body></html>

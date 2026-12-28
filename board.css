@@ -150,3 +150,5 @@ footer {flex-wrap:wrap}
 .column-cards{padding-inline-start:1.8rem;margin:0}.column-cards>li::marker{font-size:.82rem;font-weight:600;color:#555c75}.column-cards>li{min-width:0}
 
 .task-detail{box-sizing:border-box;max-width:48rem;padding:1rem;overflow-wrap:anywhere}.task-detail dl>div{padding:.6rem 0;border-bottom:1px solid #ddd}.task-detail dt{font-weight:600}.task-detail dd{margin:.2rem 0}.task-detail ul{margin:0;padding-inline-start:1.2rem}.detail-description{white-space:pre-wrap}.card-detail-link{color:inherit;text-decoration:underline;text-underline-offset:.15em}
+
+.project-catalog{max-width:64rem;padding:1rem;overflow-wrap:anywhere}.catalog-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));gap:1rem;padding:0;list-style:none}.catalog-grid>li,.project-catalog>form{padding:1rem;background:white;border:1px solid #d3d7e1;border-radius:12px}.catalog-grid h2,.catalog-grid h3{margin-top:0}.project-catalog>form{max-width:34rem}

@@ -5,7 +5,7 @@
 <title>{{index .Names .Current}} — TaskCloud</title>
 <link rel="stylesheet" href="/board.css?v=15">
 <header><strong><i></i> TaskCloud</strong>
-<nav aria-label="{{$.UI.T "Проекты"}}">
+<nav aria-label="{{$.UI.T "Проекты"}}"><a href="/projects/catalog">{{$.UI.T "Каталог проектов"}}</a>
 <select aria-label="{{$.UI.T "Текущий проект"}}" onchange="location.assign(this.value)">
 {{range $id,$name := .Names}}<option value="/projects/{{$id}}" {{if eq $id $.Current}}selected{{end}}>{{$name}}</option>{{end}}
 </select>

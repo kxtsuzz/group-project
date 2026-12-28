@@ -16,6 +16,10 @@ func (ui profileUI) Column(id int, name string) string {
 }
 
 var english = map[string]string{
+	"Общий проект":      "Shared project",
+	"Свой проект":       "Your project",
+	"Каталог проектов":  "Project catalog",
+	"Доски проекта":     "Project boards",
 	"Позиция в колонке": "Position in column",
 	"Автор":             "Author",
 	"Карточка":          "Card",
