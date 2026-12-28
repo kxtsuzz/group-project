@@ -36,15 +36,17 @@ def endpoint(origin):
     return origin.rstrip("/") + "/api/v1/projects"
 
 
-def request_json(origin, token, suffix='', body=None):
+def request_json(origin, token, suffix='', body=None, *, idempotency_key=None):
     url = endpoint(origin) + suffix
     if not token or not token.isascii() or not token.isprintable() or any(c.isspace() for c in token):
         raise CatalogError("Нужен вход в TaskCloud.")
     req = Request(url, data=body, headers={"Authorization": "Bearer " + token, "Accept": "application/json", "Content-Type": "application/json"})
+    if idempotency_key is not None:
+        req.add_header("Idempotency-Key", idempotency_key)
     try:
         with build_opener(ProxyHandler({}), NoRedirect()).open(req, timeout=8) as response:
             body = response.read(MAX_BODY + 1)
-            if response.status != 200 or len(body) > MAX_BODY:
+            if response.status not in (200, 201) or len(body) > MAX_BODY:
                 raise CatalogError("Не удалось прочитать каталог.")
             data = json.loads(body)
     except HTTPError as e:
