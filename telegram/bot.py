@@ -9,6 +9,7 @@ from device_login import Login
 from ingress_queue import Queue
 from transport import Telegram, TransportError
 from update_adapter import handle_update
+from admin_panel import panel
 from menu import clear, choice, navigate, render
 from notifications import Assignments, notice_choice
 
@@ -38,12 +39,16 @@ def reply(job, event, login, queue):
         return [login.begin(actor)]
     session = login.session(actor)
     subject = session.get("resource_subject", "")
+    if text == "/admin":
+        return panel(queue, actor, subject, ["appearance", "list", 0])
     if event.get("button"):
         action = choice(queue, actor, subject, event["button"])
         if not action and session and isinstance(login, Login):
             action = notice_choice(login, actor, subject, event["button"])
         if not action:
             return ["Это меню устарело. Открой /projects или /start."]
+        if action[0] == "appearance":
+            return panel(queue, actor, subject, action, event.get("draft_text"))
         if action == ["login"] and not session:
             clear(queue, actor)
             return [login.begin(actor)]

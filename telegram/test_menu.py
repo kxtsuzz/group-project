@@ -153,3 +153,37 @@ class MenuTest(unittest.TestCase):
         self.project["role"]="Наблюдатель"
         self.select_board("/edit")
         self.assertIn("Нет прав",self.click("Задача 1")[0])
+
+    @patch.dict("os.environ", TASKCLOUD_TG_ADMIN_ID="17")
+    def test_customize(self):
+        self.assertNotIn("/admin", str(self.submit("/help")))
+        self.submit("/admin")
+        self.click("Мои проекты")
+        self.click("Синий")
+        self.click("Переименовать")
+        self.assertIn("32", self.submit("x"*33)[0])
+        self.submit("🚀 Рабочее место")
+        self.queue = Queue(self.queue.path, "bot")
+        self.submit("/start")
+        self.assertEqual(self.result[1][0][0]["style"], "primary")
+        self.project["name"] = "Мои проекты"
+        self.click("Рабочее место")
+        self.assertEqual(self.result[1][0][0]["text"], "Мои проекты")
+        self.submit("/admin")
+        self.click("Рабочее место")
+        self.click("Вернуть исходный")
+        self.submit("/start")
+        self.assertEqual(self.result[1][0][0]["style"], "success")
+        self.button("Мои проекты")
+
+    def test_owner_required_on_every_click(self):
+        with patch.dict("os.environ", TASKCLOUD_TG_ADMIN_ID="17"):
+            self.submit("/admin")
+            self.click("Мои проекты")
+            key = self.button("Красный")
+        with patch.dict("os.environ", TASKCLOUD_TG_ADMIN_ID="18"):
+            self.assertIn("Нет доступа", self.submit(key))
+            self.assertIn("Нет доступа", self.submit("/admin"))
+        with patch.dict("os.environ", TASKCLOUD_TG_ADMIN_ID="17"):
+            self.login.session.return_value = {}
+            self.assertIn("Нет доступа", self.submit("/admin"))

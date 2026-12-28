@@ -19,6 +19,12 @@ $vars = @{
     TASKCLOUD_TG_ID = $client.id
     TASKCLOUD_TG_SECRET = $client.secret
 }
+$ownerFile = "$d/telegram-admin.id"
+if (Test-Path -LiteralPath $ownerFile) {
+    $owner = (Get-Content -LiteralPath $ownerFile -Raw).Trim()
+    if ($owner -notmatch '^[1-9][0-9]{0,18}$') { throw 'Неверный Telegram ID' }
+    $vars.TASKCLOUD_TG_ADMIN_ID = $owner
+}
 $log = "$d/bot-" + [guid]::NewGuid().ToString('N')
 $p = Start-Process -FilePath $Python -ArgumentList "-B `"$entry`"" -WorkingDirectory $d -Environment $vars -WindowStyle Hidden -PassThru -RedirectStandardOutput "$log.out" -RedirectStandardError "$log.err"
 for ($i=0; $i -lt 30; $i++) {
