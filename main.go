@@ -196,6 +196,16 @@ func (s *Workspace) handle(w http.ResponseWriter, r *http.Request, i int, ui pro
 		renderColumnArchive(w, r, ui, rights, boardTitle, primary.name, rows)
 		return
 	}
+	if raw := r.PathValue("id"); raw != "" {
+		detail, ok := b.detailFor(raw, ui, rights, boardBaseFor(r), boardTitle, primary.name, people)
+		s.mu.Unlock()
+		if !ok {
+			uiError(w, r, "Задача не найдена", 404)
+			return
+		}
+		renderTaskDetail(w, detail)
+		return
+	}
 	order := b.effectiveOrder()
 	tasks := append([]Task(nil), b.tasks...)
 	s.mu.Unlock()

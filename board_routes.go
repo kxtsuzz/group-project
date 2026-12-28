@@ -15,6 +15,7 @@ func registerNestedBoardRoutes(a *auth) {
 		http.HandleFunc("POST "+prefix+"/columns/{column}/archive", a.board)
 		http.HandleFunc("POST "+prefix+"/columns/{column}/restore", a.board)
 		http.HandleFunc("GET "+prefix+"/tasks/archived", a.board)
+		http.HandleFunc("GET "+prefix+"/tasks/{id}", a.board)
 		http.HandleFunc("POST "+prefix+"/tasks/{id}/archive", a.board)
 		http.HandleFunc("POST "+prefix+"/tasks/{id}/restore", a.board)
 	}
