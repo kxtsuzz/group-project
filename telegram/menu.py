@@ -5,6 +5,7 @@ from contextlib import closing
 
 from catalog_adapter import CatalogError, label, read_projects, request_json, task_command
 from editing import edit_card
+from appearance import palette, button
 
 SIZE = 7
 
@@ -22,16 +23,18 @@ def choice(queue, actor, subject, key):
 
 
 def render(queue, actor, subject, text, rows, draft=None):
+    with closing(queue.open()) as db:
+        styles = palette(db)
     choices, buttons = {}, []
     if draft:
         key = "draft:" + secrets.token_urlsafe(12)
         choices.update({"draft":key, key:draft})
     for row in rows:
         buttons.append([])
-        for title, action in row:
+        for title, action, *override in row:
             key = "nav:" + secrets.token_urlsafe(12)
             choices[key] = action
-            buttons[-1].append({"text": label(title)[:55], "callback_data": key})
+            buttons[-1].append(button(styles, label(title), key, *override))
     with closing(queue.open()) as db:
         db.execute("INSERT OR REPLACE INTO menus VALUES (?,?,?,?,?)",
                    (queue.ns, actor, subject, queue.now()+1800, json.dumps(choices)))
@@ -40,12 +43,12 @@ def render(queue, actor, subject, text, rows, draft=None):
 
 def listing(title, items, path, page, back=None):
     page = min(page, max(0, (len(items)-1)//SIZE))
-    rows = [[item] for item in items[page*SIZE:(page+1)*SIZE]]
+    rows = [[(*item, "")] for item in items[page*SIZE:(page+1)*SIZE]]
     arrows = []
     if page:
-        arrows.append(("‹ Назад", path+[page-1]))
+        arrows.append(("Назад", path+[page-1]))
     if (page+1)*SIZE < len(items):
-        arrows.append(("Дальше ›", path+[page+1]))
+        arrows.append(("Дальше", path+[page+1]))
     if arrows:
         title += f"  ·  {page+1}/{(len(items)+SIZE-1)//SIZE}"
         rows.append(arrows)
@@ -68,7 +71,7 @@ def navigate(queue, actor, session, origin, action, draft_text=None):
             return name + ":" + intent if intent else name
         if op == "projects":
             items = [(p["name"], [mode("boards"), p["id"], 0]) for p in projects]
-            title, rows = listing("Мои проекты" if items else "Доступных проектов пока нет.", items, [mode("projects")], args[0])
+            title, rows = listing("📂 Мои проекты\n\nВыбери проект" if items else "📂 Мои проекты\n\nДоступных проектов пока нет.", items, [mode("projects")], args[0])
             return show(title, rows or [[("Обновить", action)]])
         pid = args[0]
         project = next((p for p in projects if p["id"] == pid), None)
@@ -76,11 +79,11 @@ def navigate(queue, actor, session, origin, action, draft_text=None):
             return show("Проект больше недоступен.", [[home]])
         if op == "boards":
             items = [(b["name"], [mode("tasks"), pid, str(b["id"]), 0]) for b in project["boards"]]
-            title = label(project["name"]) + (" · Выбери доску" if items else " · Нет досок")
+            title = "📁 " + label(project["name"]) + ("\n\nВыбери доску" if items else " · Нет досок")
             return show(*listing(title, items, [mode("boards"), pid], args[1], home))
         bid = args[1]
         board = next((b for b in project["boards"] if str(b["id"]) == bid), None)
-        back = ("‹ К доскам", ["boards", pid, 0])
+        back = ("К доскам", ["boards", pid, 0])
         if not board:
             return show("Доска больше недоступна.", [[back]])
         board_path = ["tasks", pid, bid]
@@ -126,17 +129,17 @@ def navigate(queue, actor, session, origin, action, draft_text=None):
             data = request_json(origin, token, f"/{pid}/boards/{bid}/tasks")
             items = [(f"{label(t['title'])} · {columns.get(t['column'], '—')}", [mode("task"), pid, bid, str(t["id"]), args[2]])
                      for t in (data.get("tasks") or [])]
-            title = label(project["name"]) + "  ›  " + label(board["name"])
+            title = "🗂 " + label(project["name"]) + "  ›  " + label(board["name"])
             text, rows = listing(title + ("" if items else "\nПока нет задач."), items, [mode("tasks"),pid,bid], args[2], back)
             if editable:
-                rows.insert(-1,[("＋ Создать задачу",["new",pid,bid,0])])
+                rows.insert(-1,[("Создать задачу",["new",pid,bid,0])])
             return show(text, rows)
         if op == "task":
             parts = task_command(["/task", pid, bid, args[2]], origin, token)
-            rows = [[("‹ К задачам", board_path+[args[3]]), home]]
+            rows = [[("К задачам", board_path+[args[3]])], [home]]
             if editable and parts[0].startswith("№"):
                 rows.insert(0,[("Перенести",["move",pid,bid,args[2],args[3],0])])
-                rows[0].insert(0,("Изменить",["edit",pid,bid,args[2],args[3]]))
+                rows.insert(0,[("Изменить",["edit",pid,bid,args[2],args[3]])])
             for col,name in columns.items():
                 parts[0]=parts[0].replace(f"\nКолонка: {col}\n",f"\nКолонка: {name}\n",1)
             return parts[:-1] + show(parts[-1], rows)

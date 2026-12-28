@@ -63,8 +63,8 @@ def reply(job, event, login, queue):
         hint = HELP if text in ("/start", "/help") else "Для доступа к доскам привяжи аккаунт TaskCloud."
         return render(queue, actor, "", hint, [[("Привязать аккаунт", ["login"])]])
     if text in ("/start", "/help", "/status"):
-        hint = "Аккаунт TaskCloud подключён." if text == "/status" else HELP
-        return render(queue, actor, subject, hint, [[("Мои проекты", ["projects", 0])]])
+        hint = {"/start": "☁️ TaskCloud\n\nОткрой проект или создай задачу.", "/status": "✅ Аккаунт TaskCloud подключён."}.get(text, HELP)
+        return render(queue, actor, subject, hint, [[("Мои проекты", ["projects", 0])], [("Создать задачу", ["projects:create", 0])]])
     if text in ("/projects", "/boards", "/tasks", "/task", "/create", "/move", "/edit"):
         mode = "projects:"+text[1:] if text in ("/create","/move","/edit") else "projects"
         return navigate(queue, actor, session, login.origin, [mode, 0])

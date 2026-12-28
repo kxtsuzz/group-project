@@ -1,5 +1,6 @@
 """Private assignment notices. Read only the current subject's active assignments."""
 import hashlib
+from appearance import button, palette
 import json
 import secrets
 import time
@@ -55,7 +56,7 @@ class Assignments:
                         action = ["task", project["id"], str(board["id"]), str(task["id"]), 0]
                         db.execute("INSERT INTO notice_buttons VALUES(?,?,?,?,?,?)",
                                    (key, self.login.ns, actor, subject, json.dumps(action), int(time.time())+86400))
-                        self.bot.send(actor, text, [[{"text":"Открыть задачу", "callback_data":key}]])
+                        self.bot.send(actor, text, [[button(palette(db), "Открыть задачу", key)]])
                         db.execute("INSERT OR IGNORE INTO notified VALUES(?,?)", (event, int(time.time())))
 
 

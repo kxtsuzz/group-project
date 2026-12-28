@@ -32,8 +32,8 @@ def edit_card(origin, token, op, args, people, show, listing, draft_text):
     route = f"/{pid}/boards/{bid}/tasks/{tid}"
     card = request_json(origin,token,route)
     version = card.get("updated_at") or "initial"
-    back = ("‹ К карточке", ["task"]+target)
-    edit = ("‹ К полям", ["edit"]+target)
+    back = ("К карточке", ["task"]+target)
+    edit = ("К полям", ["edit"]+target)
     if op == "edit":
         rows = [[(caption,["field"]+target+[name,0])] for name,caption in FIELDS.items()]
         return show("Изменить · "+label(card["title"]), rows+[[back]])
