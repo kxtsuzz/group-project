@@ -13,6 +13,7 @@ import (
 	_ "github.com/lib/pq"
 	"kanban/internal/authclients"
 	"kanban/internal/authkeys"
+	"kanban/internal/authsessions"
 	"kanban/internal/authusers"
 )
 
@@ -36,6 +37,9 @@ func run(ctx context.Context) error {
 	}
 	if err == nil {
 		err = (authusers.Store{DB: db}).Initialize(initCtx)
+	}
+	if err == nil {
+		err = (authsessions.Store{DB: db}).Initialize(initCtx)
 	}
 	cancel()
 	if err != nil {
