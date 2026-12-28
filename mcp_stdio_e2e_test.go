@@ -25,7 +25,7 @@ type mcpCapture struct {
 }
 
 func (m *mcpCapture) WriteHeader(n int) { m.status = n; m.ResponseWriter.WriteHeader(n) }
-func testMCPStdio(t *testing.T, ctx context.Context, service *httptest.Server, exe, subject, clientID, secret string, me, shared, foreign *Workspace) {
+func testMCPStdio(t *testing.T, ctx context.Context, service *httptest.Server, exe, subject, clientID, secret string, me, shared, foreign *Workspace, fromTelegram bool) {
 	t.Helper()
 	if !filepath.IsAbs(exe) {
 		t.Fatal("MCP binary must be explicit absolute path")
@@ -106,23 +106,35 @@ func testMCPStdio(t *testing.T, ctx context.Context, service *httptest.Server, e
 		}
 		return result
 	}
-	baseline := call("get_task", map[string]any{"project": me.key(0), "board": 0, "task": 1}, false)
-	if baseline["title"] != "API-updated card" {
-		t.Fatal("MCP read fixture mismatch")
-	}
 	create := func(proj string) map[string]any {
 		return map[string]any{"project": proj, "board": 0, "title": mcpCreatedTitle, "column": 0, "confirmed": true}
 	}
-	row := call("create_task", create(me.key(0)), false)
-	if row["id"] != float64(2) {
-		t.Fatal("MCP did not create new card")
+	boardID, taskID, column := 0, 2, 1
+	title, description, path := mcpCreatedTitle, mcpEditedDescription, "/tasks/2"
+	if fromTelegram {
+		boardID, taskID, column = 1, 1, 2
+		title, description, path = telegramCardTitle, "Создано Telegram, обновлено MCP, проверено в Web", "/boards/1/tasks/1"
+		before := call("get_task", map[string]any{"project": me.key(0), "board": boardID, "task": taskID}, false)
+		if before["title"] != telegramCardTitle || before["description"] != "Created by a replayed synthetic Telegram update." || before["column"] != float64(1) {
+			t.Fatal("MCP did not read the original Telegram card")
+		}
+	} else {
+		baseline := call("get_task", map[string]any{"project": me.key(0), "board": 0, "task": 1}, false)
+		if baseline["title"] != "API-updated card" {
+			t.Fatal("MCP read fixture mismatch")
+		}
+		newCard := call("create_task", create(me.key(0)), false)
+		if newCard["id"] != float64(2) {
+			t.Fatal("missing creation")
+		}
 	}
-	call("update_task", map[string]any{"project": me.key(0), "board": 0, "task": 2, "description": mcpEditedDescription, "confirmed": true}, false)
-	call("move_task", map[string]any{"project": me.key(0), "board": 0, "task": 2, "column": 1, "confirmed": true}, false)
-	row = call("get_task", map[string]any{"project": me.key(0), "board": 0, "task": 2}, false)
-	if row["title"] != mcpCreatedTitle || row["description"] != mcpEditedDescription || row["column"] != float64(1) {
-		t.Fatal("MCP write/read mismatch")
+	call("update_task", map[string]any{"project": me.key(0), "board": boardID, "task": taskID, "description": description, "confirmed": true}, false)
+	call("move_task", map[string]any{"project": me.key(0), "board": boardID, "task": taskID, "column": column, "confirmed": true}, false)
+	row := call("get_task", map[string]any{"project": me.key(0), "board": boardID, "task": taskID}, false)
+	if row["title"] != title || row["id"] != float64(taskID) || row["description"] != description || row["column"] != float64(column) || row["position"] != float64(1) {
+		t.Fatal("MCP write/read or position mismatch")
 	}
+
 	call("create_task", create(shared.key(0)), true)
 	call("create_task", create(foreign.key(0)), true)
 	mu.Lock()
@@ -133,7 +145,7 @@ func testMCPStdio(t *testing.T, ctx context.Context, service *httptest.Server, e
 			t.Fatalf("expected HTTP %d for audited operation", want)
 		}
 	}
-	req, _ := http.NewRequestWithContext(ctx, "GET", service.URL+"/projects/"+me.key(0)+"/tasks/2", nil)
+	req, _ := http.NewRequestWithContext(ctx, "GET", service.URL+"/projects/"+me.key(0)+path, nil)
 	req.AddCookie(&http.Cookie{Name: "session_id", Value: "fixture-web"})
 	res, e := service.Client().Do(req)
 	if e != nil {
@@ -141,12 +153,25 @@ func testMCPStdio(t *testing.T, ctx context.Context, service *httptest.Server, e
 	}
 	b, e := io.ReadAll(io.LimitReader(res.Body, 1<<20))
 	res.Body.Close()
-	if e != nil || res.StatusCode != 200 || !bytes.Contains(b, []byte(mcpCreatedTitle)) || !bytes.Contains(b, []byte(mcpEditedDescription)) {
+	if e != nil || res.StatusCode != 200 || !bytes.Contains(b, []byte(title)) || !bytes.Contains(b, []byte(description)) {
 		t.Fatal("Web did not show MCP changes")
 	}
 	disk, e := readWorkspace(me.dir, "Fixture")
-	if e != nil || len(disk.boards[0].tasks) != 2 || disk.boards[0].tasks[1].Description != mcpEditedDescription || strings.TrimSpace(disk.boards[0].tasks[1].Title) != mcpCreatedTitle {
+	if e != nil {
+		t.Fatal("reload failed")
+	}
+	dest := disk.boards[0]
+	if fromTelegram {
+		if len(dest.children) != 1 {
+			t.Fatal("missing Telegram board")
+		}
+		dest = dest.children[0]
+	}
+	if len(dest.tasks) != taskID || dest.tasks[taskID-1].Description != description || strings.TrimSpace(dest.tasks[taskID-1].Title) != title || dest.tasks[taskID-1].Column != column {
 		t.Fatal("reloaded fixture mismatch")
+	}
+	if fromTelegram {
+		t.Log("COMBINED E2E PASS: repeated Python Telegram update -> one card -> real MCP stdio read/edit/move -> identical Web and on-disk record.")
 	}
 	t.Log("MCP E2E PASS: compiled stdio process, AUT-30 PostgreSQL, owner read/create/edit/move, observer 403, nonmember 404, same persistent Web card.")
 }

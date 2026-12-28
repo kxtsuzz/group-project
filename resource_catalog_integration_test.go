@@ -213,12 +213,69 @@ func TestPostgresExchangeResourceVisibility(t *testing.T) {
 		t.Fatal("wrong project or board visibility")
 	}
 	testResourceTaskLifecycle(t, srv, x.Token, me, host, foreign)
-	if exe := os.Getenv("TASKCLOUD_TEST_MCP_EXE"); exe != "" {
-		testMCPStdio(t, ctx, srv, exe, p.AccessToken, c.ID, secret, me, host, foreign)
+	py, exe := os.Getenv("TASKCLOUD_TELEGRAM_E2E_PYTHON"), os.Getenv("TASKCLOUD_TEST_MCP_EXE")
+	combined := os.Getenv("TASKCLOUD_TEST_COMBINED_E2E") == "yes"
+	if combined && (py == "" || exe == "") {
+		t.Fatal("combined fixture requires both real executables")
 	}
-	if py := os.Getenv("TASKCLOUD_TELEGRAM_E2E_PYTHON"); py != "" {
-		testTelegramRepeat(t, ctx, srv, adapterPath, py, x.Token, u.ID, me)
+	tgToken := x.Token
+	if combined {
+		tgClient, _, e := clients.Create(ctx, authclients.Registration{Name: "Separate Telegram QA client", Type: "public", RedirectURIs: []string{"https://telegram.example.test/cb"}, GrantTypes: []string{"authorization_code", "refresh_token"}, AllowedScopes: []string{"core:read:write"}})
+		if e != nil || tgClient.ID == c.ID {
+			t.Fatal("independent Telegram registration failed")
+		}
+		_, tgPair, e := sessions.CreatePair(ctx, authsessions.Grant{ClientID: tgClient.ID, UserID: u.ID, Resource: "urn:core:internal", Scopes: []string{"core:read:write"}}, authsessions.JWTSigner{Issuer: issuer, Active: keys.Active})
+		if e != nil {
+			t.Fatal("independent Telegram session failed")
+		}
+		tgToken = tgPair.AccessToken
 	}
+
+	if py != "" {
+		testTelegramRepeat(t, ctx, srv, adapterPath, py, tgToken, u.ID, me)
+	}
+	if exe != "" {
+		testMCPStdio(t, ctx, srv, exe, p.AccessToken, c.ID, secret, me, host, foreign, combined)
+	}
+	if combined {
+		visitor, e := users.ResolveVerified(ctx, authusers.Identity{IDP: "yandex", IDPUserID: "456", DisplayName: "Reader QA"})
+		if e != nil {
+			t.Fatal("viewer identity failed")
+		}
+		_, vp, e := sessions.CreatePair(ctx, authsessions.Grant{ClientID: c.ID, UserID: visitor.ID, Resource: "urn:core:internal", Scopes: []string{"core:read:write"}}, authsessions.JWTSigner{Issuer: issuer, Active: keys.Active})
+		if e != nil {
+			t.Fatal("viewer session failed")
+		}
+		a.mu.Lock()
+		a.teams[me.key(0)] = team{Members: map[string]member{me.user(): {Name: "Fixture", Role: owner}, host.user(): {Name: "Reader QA", Role: viewer}}}
+		a.mu.Unlock()
+		read := func(want int) {
+			t.Helper()
+			r, _ := http.NewRequestWithContext(ctx, "GET", srv.URL+"/api/v1/projects/"+me.key(0)+"/boards/1/tasks/1", nil)
+			r.Header.Set("Authorization", "Bearer "+vp.AccessToken)
+			resp, e := srv.Client().Do(r)
+			if e != nil {
+				t.Fatal("reader request failed")
+			}
+			defer resp.Body.Close()
+			var row map[string]any
+			if resp.StatusCode != want || json.NewDecoder(resp.Body).Decode(&row) != nil {
+				t.Fatal("incorrect viewer ACL")
+			}
+			if want == 200 && row["author_id"] != me.user() {
+				t.Fatal("incorrect author after MCP edit")
+			}
+			if want == 404 && (len(row) != 1 || row["error"] != "not_found") {
+				t.Fatal("revoked reader data leaked")
+			}
+		}
+		read(200)
+		a.mu.Lock()
+		delete(a.teams[me.key(0)].Members, host.user())
+		a.mu.Unlock()
+		read(404)
+	}
+
 	if python := os.Getenv("TASKCLOUD_TEST_PYTHON"); python != "" {
 		run := func(bearer, want string, args ...string) {
 			t.Helper()
