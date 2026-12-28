@@ -2,12 +2,14 @@ package main
 
 import (
 	"context"
+	"errors"
 	"kanban/internal/resourceapi"
 	"net/http/httptest"
 	"net/url"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestResourceMutationMatchesWebBoard(t *testing.T) {
@@ -82,5 +84,27 @@ func TestResourceMutationMatchesWebBoard(t *testing.T) {
 	equal()
 	if !a.tasks[0].CreatedAt.Equal(created) {
 		t.Fatal("creation time changed")
+	}
+}
+
+func TestResourceCannotMutateCardInArchivedColumn(t *testing.T) {
+	s, e := loadWorkspace(t.TempDir()+"/", "")
+	if e != nil {
+		t.Fatal(e)
+	}
+	b := s.boards[0]
+	b.archivedColumns = map[int]time.Time{1: time.Now().UTC()}
+	b.tasks = []Task{{ID: 1, Column: 1, Title: "Hidden"}}
+	title := "Renamed"
+	target := 0
+	for op, input := range map[string]resourceapi.TaskInput{"edit": {Title: &title}, "move": {Column: &target}} {
+		_, err := writeTaskThroughBoard(context.Background(), b, profileUI{}, nil, "1", op, input)
+		var f resourceapi.Fault
+		if !errors.As(err, &f) || f.Status != 404 || f.Code != "not_found" {
+			t.Fatalf("%s: want not_found, got %v", op, err)
+		}
+		if b.tasks[0].Column != 1 || b.tasks[0].Title != "Hidden" {
+			t.Fatal("hidden card changed")
+		}
 	}
 }

@@ -56,7 +56,7 @@ func writeTaskThroughBoard(ctx context.Context, b *Board, actor profileUI, peopl
 		}
 	case "edit", "move":
 		num, e := strconv.Atoi(task)
-		if e != nil || num < 1 || num > len(b.tasks) || strconv.Itoa(num) != task || b.tasks[num-1].ID != num || b.tasks[num-1].Archived {
+		if e != nil || num < 1 || num > len(b.tasks) || strconv.Itoa(num) != task || b.tasks[num-1].ID != num || b.tasks[num-1].Archived || !b.columnActive(b.tasks[num-1].Column) {
 			return 0, resourceapi.Fault{Status: 404, Code: "not_found"}
 		}
 		n = num
