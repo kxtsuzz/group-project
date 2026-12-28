@@ -14,7 +14,8 @@ import (
 	"time"
 )
 
-func TestWorkspacePostgres(t *testing.T) {
+func workspaceTestDB(t *testing.T) (string, *sql.DB) {
+	t.Helper()
 	dsn := os.Getenv("TASKCLOUD_TEST_POSTGRES_DSN")
 	if dsn == "" {
 		t.Skip("requires disposable PostgreSQL")
@@ -46,11 +47,16 @@ func TestWorkspacePostgres(t *testing.T) {
 	if _, e := db.ExecContext(ctx, "CREATE SCHEMA "+ns); e != nil {
 		t.Fatal(e)
 	}
-	defer func() {
+	t.Cleanup(func() {
 		if _, e := db.Exec("DROP TABLE IF EXISTS " + ns + ".taskcloud_workspace_documents," + ns + ".taskcloud_workspace_version; DROP SCHEMA " + ns); e != nil {
 			t.Error(e)
 		}
-	}()
+	})
+	return dsn, db
+}
+func TestWorkspacePostgres(t *testing.T) {
+	dsn, db := workspaceTestDB(t)
+	ctx := t.Context()
 	t.Chdir(t.TempDir())
 	if err := os.Mkdir("data", 0700); err != nil {
 		t.Fatal(err)
@@ -93,7 +99,12 @@ func TestWorkspacePostgres(t *testing.T) {
 		a *auth
 	}
 	x := instance{&workspaceStore{db: db}, &auth{}}
-	y := instance{&workspaceStore{db: open()}, &auth{}}
+	second, e := sql.Open("postgres", dsn)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer second.Close()
+	y := instance{&workspaceStore{db: second}, &auth{}}
 	request := func(i instance, method, path string, code int, name string) {
 		t.Helper()
 		work = i.s
