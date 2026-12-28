@@ -104,6 +104,7 @@ func (b *Board) transition(w http.ResponseWriter, r *http.Request, legacy bool) 
 		}
 		t.Archived = false
 		t.ArchivedAt = nil
+		appendToColumn(next, id)
 	} else {
 		if !legacy && (len(r.PostForm) != 1 || len(r.PostForm["confirm"]) != 1 || r.PostForm.Get("confirm") != "archive") {
 			uiError(w, r, "Ошибка формы", 400)

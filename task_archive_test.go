@@ -136,6 +136,10 @@ func TestTaskArchiveRoundTrip(t *testing.T) {
 	if restored.UpdatedAt == nil {
 		t.Fatal("missing restoration timestamp")
 	}
+	if restored.Position < 1 {
+		t.Fatal("missing restored position")
+	}
+	restored.Position = task.Position
 	restored.UpdatedAt = task.UpdatedAt
 	if !reflect.DeepEqual(restored, task) {
 		t.Fatal("restoration changed persisted fields")
@@ -158,6 +162,10 @@ func TestTaskArchiveRoundTrip(t *testing.T) {
 	if restored.UpdatedAt == nil {
 		t.Fatal("missing restoration timestamp")
 	}
+	if restored.Position < 1 {
+		t.Fatal("missing restored position")
+	}
+	restored.Position = task.Position
 	restored.UpdatedAt = task.UpdatedAt
 	if !reflect.DeepEqual(restored, task) {
 		t.Fatal("explicit restore did not preserve other fields")
