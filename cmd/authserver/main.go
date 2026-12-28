@@ -59,6 +59,9 @@ func run(ctx context.Context) error {
 		mux.Handle("/users/me", profiles)
 		mux.Handle("/users/me/logout", authprofile.NewLogoutHandler(issuer, store, authusers.Store{DB: db}, authsessions.Store{DB: db}))
 		mux.Handle("/users/{id}", profiles)
+		adminReads := authprofile.NewAdminReadHandler(issuer, store, authusers.Store{DB: db})
+		mux.Handle("/admin/users", adminReads)
+		mux.Handle("/admin/users/{id}", adminReads)
 	}
 	addr := os.Getenv("TASKCLOUD_AUTH_ADDR")
 	if addr == "" {
