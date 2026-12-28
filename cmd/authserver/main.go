@@ -73,6 +73,7 @@ func run(ctx context.Context) error {
 	}
 	mux.Handle("/oauth2/jwks", authkeys.NewJWKSHandler(store))
 	if profilesEnabled {
+		registerDiscovery(mux, issuer, devices != nil)
 		registerTokenRoute(mux, issuer, db, devices)
 		profiles := authprofile.NewHandler(issuer, store, authusers.Store{DB: db})
 		mux.Handle("/users/me", profiles)
