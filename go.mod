@@ -5,3 +5,5 @@ go 1.26.0
 require golang.org/x/oauth2 v0.38.0
 
 require github.com/lib/pq v1.12.3
+
+require github.com/golang-jwt/jwt/v5 v5.4.0

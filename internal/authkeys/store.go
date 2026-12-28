@@ -131,8 +131,23 @@ func (s Store) Active(ctx context.Context) (SigningKey, error) {
 	if s.DB == nil {
 		return SigningKey{}, errors.New("authkeys: missing database")
 	}
+	return readActive(ctx, s.DB, "")
+}
+
+func ActiveInTx(ctx context.Context, tx *sql.Tx) (SigningKey, error) {
+	if tx == nil {
+		return SigningKey{}, errors.New("authkeys: missing transaction")
+	}
+	return readActive(ctx, tx, " FOR SHARE")
+}
+
+type rowQuerier interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}
+
+func readActive(ctx context.Context, q rowQuerier, suffix string) (SigningKey, error) {
 	var key SigningKey
-	err := s.DB.QueryRowContext(ctx, "SELECT kid, algorithm, private_key, public_key, is_active, created_at, deactivated_at FROM taskcloud_signing_keys WHERE is_active").Scan(&key.KID, &key.Algorithm, &key.PrivatePEM, &key.PublicPEM, &key.IsActive, &key.CreatedAt, &key.DeactivatedAt)
+	err := q.QueryRowContext(ctx, "SELECT kid, algorithm, private_key, public_key, is_active, created_at, deactivated_at FROM taskcloud_signing_keys WHERE is_active"+suffix).Scan(&key.KID, &key.Algorithm, &key.PrivatePEM, &key.PublicPEM, &key.IsActive, &key.CreatedAt, &key.DeactivatedAt)
 	if err != nil {
 		return SigningKey{}, err
 	}
