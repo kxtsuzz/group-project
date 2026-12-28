@@ -475,6 +475,11 @@ func main() {
 	if db != nil {
 		defer db.Close()
 	}
+	closePG, err := registerPGCore(http.DefaultServeMux)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer closePG()
 	registerNestedBoardRoutes(a)
 	http.Handle("GET /{$}", http.RedirectHandler("/projects", 302))
 	http.HandleFunc("GET /projects/{project}", a.board)

@@ -97,6 +97,7 @@ func authenticated(issuer string, keys Keys, users Users, action func(http.Respo
 			fail(403, "access_denied", "")
 			return
 		}
+		ctx = context.WithValue(ctx, verifiedSubjectKey{}, cl.Subject)
 		action(w, r, context.WithValue(ctx, principalLabel{}, u.DisplayName), u.IDP, u.IDPUserID)
 	})
 }
@@ -132,5 +133,19 @@ func NewCatalog(issuer string, keys Keys, users Users, catalog Catalog) http.Han
 				Projects []Project `json:"projects"`
 			}{list})
 		}).ServeHTTP(w, r)
+	})
+}
+
+type verifiedSubjectKey struct{}
+
+// WithVerifiedSubject uses the same issuer, audience, scope and active-user checks as the resource API.
+func WithVerifiedSubject(issuer string, keys Keys, users Users, next func(http.ResponseWriter, *http.Request, context.Context, string)) http.Handler {
+	return authenticated(issuer, keys, users, func(w http.ResponseWriter, r *http.Request, ctx context.Context, _, _ string) {
+		sub, _ := ctx.Value(verifiedSubjectKey{}).(string)
+		if sub == "" {
+			sendFault(w, 401, "invalid_token")
+			return
+		}
+		next(w, r, ctx, sub)
 	})
 }
