@@ -108,11 +108,17 @@ func (s Store) List(ctx context.Context, sub, project string, board int) ([]Task
 			return e
 		}
 		defer rows.Close()
+		position := 0
 		for rows.Next() {
 			t, e := scan(rows)
 			if e != nil {
 				return e
 			}
+			if len(out) > 0 && out[len(out)-1].Column != t.Column {
+				position = 0
+			}
+			position++
+			t.Position = position
 			out = append(out, t)
 		}
 		return rows.Err()
@@ -121,6 +127,11 @@ func (s Store) List(ctx context.Context, sub, project string, board int) ([]Task
 		return nil, e
 	}
 	return out, nil
+}
+
+// Storage positions may have gaps after moves. Clients use one-based ranks.
+func visiblePosition(ctx context.Context, tx *sql.Tx, project string, board int, t *Task) error {
+	return tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM pgcore_tasks WHERE project_id=$1 AND board_id=$2 AND column_id=$3 AND (position,task_id)<=($4,$5)", project, board, t.Column, t.Position, t.ID).Scan(&t.Position)
 }
 func checkColumn(ctx context.Context, tx *sql.Tx, project string, board, column int) error {
 	var id int
@@ -142,7 +153,10 @@ func (s Store) Create(ctx context.Context, sub, project string, board int, title
 		}
 		var e error
 		out, e = scan(tx.QueryRowContext(ctx, "INSERT INTO pgcore_tasks(project_id,board_id,column_id,title,task_id,position) SELECT $1,$2,$3,$4,COALESCE(MAX(task_id),0)+1,COALESCE(MAX(position) FILTER(WHERE column_id=$3),0)+1 FROM pgcore_tasks WHERE project_id=$1 AND board_id=$2 RETURNING "+cols, project, board, column, title))
-		return e
+		if e != nil {
+			return e
+		}
+		return visiblePosition(ctx, tx, project, board, &out)
 	})
 	if e != nil {
 		return Task{}, e
@@ -158,13 +172,16 @@ func (s Store) Move(ctx context.Context, sub, project string, board, task, colum
 		}
 		if t.Column == column {
 			out = t
-			return nil
+			return visiblePosition(ctx, tx, project, board, &out)
 		}
 		if e = checkColumn(ctx, tx, project, board, column); e != nil {
 			return e
 		}
 		out, e = scan(tx.QueryRowContext(ctx, "UPDATE pgcore_tasks SET column_id=$4,position=(SELECT COALESCE(MAX(position),0)+1 FROM pgcore_tasks WHERE project_id=$1 AND board_id=$2 AND column_id=$4) WHERE project_id=$1 AND board_id=$2 AND task_id=$3 RETURNING "+cols, project, board, task, column))
-		return e
+		if e != nil {
+			return e
+		}
+		return visiblePosition(ctx, tx, project, board, &out)
 	})
 	if e != nil {
 		return Task{}, e
