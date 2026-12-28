@@ -61,58 +61,62 @@ func requireActive(ctx context.Context, tx *sql.Tx, userID string) error {
 	}
 	return err
 }
-func (s Store) Create(ctx context.Context, g Grant) (Session, string, error) {
+func (s Store) create(ctx context.Context, g Grant, signer AccessSigner) (Session, Pair, error) {
 	if err := g.Validate(); err != nil {
-		return Session{}, "", err
+		return Session{}, Pair{}, err
 	}
 	if s.DB == nil {
-		return Session{}, "", errMissingDB
+		return Session{}, Pair{}, errMissingDB
 	}
 	scopes, err := json.Marshal(g.Scopes)
 	if err != nil {
-		return Session{}, "", err
+		return Session{}, Pair{}, err
 	}
 	tx, err := s.DB.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
 	if err != nil {
-		return Session{}, "", err
+		return Session{}, Pair{}, err
 	}
 	defer tx.Rollback()
 	if err = requireActive(ctx, tx, g.UserID); err != nil {
-		return Session{}, "", err
+		return Session{}, Pair{}, err
 	}
 	start := s.now()
 	session := Session{Grant: g, CreatedAt: start, ExpiresAt: start.Add(RefreshTTL)}
 	for {
 		if err := ctx.Err(); err != nil {
-			return Session{}, "", err
+			return Session{}, Pair{}, err
 		}
 		token := freshToken()
 		result, err := tx.ExecContext(ctx, "INSERT INTO auth_refresh_sessions(token_hash,client_id,user_id,resource,scope,created_at,expires_at) VALUES($1,$2,$3,$4,$5::jsonb,$6,$7) ON CONFLICT (token_hash) DO NOTHING", hashToken(g.ClientID, token), g.ClientID, g.UserID, g.Resource, string(scopes), start, session.ExpiresAt)
 		if err != nil {
-			return Session{}, "", err
+			return Session{}, Pair{}, err
 		}
 		n, err := result.RowsAffected()
 		if err != nil {
-			return Session{}, "", err
+			return Session{}, Pair{}, err
 		}
 		if n == 1 {
-			if err = tx.Commit(); err != nil {
-				return Session{}, "", err
+			pair, err := preparePair(ctx, tx, signer, g, start, token)
+			if err != nil {
+				return Session{}, Pair{}, err
 			}
-			return session, token, nil
+			if err = tx.Commit(); err != nil {
+				return Session{}, Pair{}, err
+			}
+			return session, pair, nil
 		}
 	}
 }
-func (s Store) Rotate(ctx context.Context, clientID, oldToken, resource string) (Session, string, error) {
+func (s Store) rotate(ctx context.Context, clientID, oldToken, resource string, signer AccessSigner) (Session, Pair, error) {
 	if clientID == "" || oldToken == "" {
-		return Session{}, "", ErrInvalidGrant
+		return Session{}, Pair{}, ErrInvalidGrant
 	}
 	if s.DB == nil {
-		return Session{}, "", errMissingDB
+		return Session{}, Pair{}, errMissingDB
 	}
 	tx, err := s.DB.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
 	if err != nil {
-		return Session{}, "", err
+		return Session{}, Pair{}, err
 	}
 	defer tx.Rollback()
 	hash := hashToken(clientID, oldToken)
@@ -120,40 +124,44 @@ func (s Store) Rotate(ctx context.Context, clientID, oldToken, resource string) 
 	var scopes []byte
 	err = tx.QueryRowContext(ctx, "SELECT client_id,user_id,resource,scope,created_at,expires_at FROM auth_refresh_sessions WHERE token_hash=$1 AND client_id=$2 FOR UPDATE", hash, clientID).Scan(&row.ClientID, &row.UserID, &row.Resource, &scopes, &row.CreatedAt, &row.ExpiresAt)
 	if errors.Is(err, sql.ErrNoRows) {
-		return Session{}, "", ErrInvalidGrant
+		return Session{}, Pair{}, ErrInvalidGrant
 	}
 	if err != nil {
-		return Session{}, "", err
+		return Session{}, Pair{}, err
 	}
 	now := s.now()
 	if !row.ExpiresAt.After(now) {
 		if _, err = tx.ExecContext(ctx, "DELETE FROM auth_refresh_sessions WHERE token_hash=$1 AND client_id=$2", hash, clientID); err != nil {
-			return Session{}, "", err
+			return Session{}, Pair{}, err
 		}
 		if err = tx.Commit(); err != nil {
-			return Session{}, "", err
+			return Session{}, Pair{}, err
 		}
-		return Session{}, "", ErrInvalidGrant
+		return Session{}, Pair{}, ErrInvalidGrant
 	}
 	if resource == "" {
-		return Session{}, "", ErrInvalidInput
+		return Session{}, Pair{}, ErrInvalidInput
 	}
 	if row.Resource != resource {
-		return Session{}, "", ErrInvalidTarget
+		return Session{}, Pair{}, ErrInvalidTarget
 	}
 	if err = requireActive(ctx, tx, row.UserID); err != nil {
-		return Session{}, "", err
+		return Session{}, Pair{}, err
 	}
 	if err = json.Unmarshal(scopes, &row.Scopes); err != nil {
-		return Session{}, "", err
+		return Session{}, Pair{}, err
 	}
 	token := freshToken()
 	row.ExpiresAt = now.Add(RefreshTTL)
 	if _, err = tx.ExecContext(ctx, "UPDATE auth_refresh_sessions SET token_hash=$1,expires_at=$2 WHERE token_hash=$3 AND client_id=$4", hashToken(clientID, token), row.ExpiresAt, hash, clientID); err != nil {
-		return Session{}, "", err
+		return Session{}, Pair{}, err
+	}
+	pair, err := preparePair(ctx, tx, signer, row.Grant, now, token)
+	if err != nil {
+		return Session{}, Pair{}, err
 	}
 	if err = tx.Commit(); err != nil {
-		return Session{}, "", err
+		return Session{}, Pair{}, err
 	}
-	return row, token, nil
+	return row, pair, nil
 }
