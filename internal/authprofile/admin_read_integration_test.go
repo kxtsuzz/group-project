@@ -170,6 +170,49 @@ func TestPostgresAdminReads(t *testing.T) {
 	getClient(cp, 403)
 	getClient(cp+"/"+client.ID, 403)
 	setCaller(authusers.RoleAdmin, true)
+	creator := authprofile.NewAdminClientCreateHandler(issuer, keys, users, clients)
+	collection := authprofile.AdminClientCollection(ch, creator)
+	post := func(body string, want int) map[string]json.RawMessage {
+		t.Helper()
+		r := httptest.NewRequest("POST", cp, strings.NewReader(body))
+		r.Header.Set("Authorization", "Bearer "+pair.AccessToken)
+		r.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		collection.ServeHTTP(w, r)
+		if w.Code != want {
+			t.Fatalf("registration status %d want %d", w.Code, want)
+		}
+		var result map[string]json.RawMessage
+		if json.Unmarshal(w.Body.Bytes(), &result) != nil {
+			t.Fatal("invalid registration response")
+		}
+		return result
+	}
+	bodyTemplate := `{"client_name":"Test","client_type":"TYPE","redirect_uris":["https://client.example.test/cb"],"grant_types":["authorization_code"],"allowed_scopes":["core:read:write"]}`
+	setCaller(authusers.RoleUser, true)
+	post(strings.Replace(bodyTemplate, "TYPE", "confidential", 1), 403)
+	setCaller(authusers.RoleAdmin, true)
+	post(`{"client_type":"public","client_type":"confidential"}`, 400)
+	for _, typ := range []string{"public", "confidential"} {
+		got := post(strings.Replace(bodyTemplate, "TYPE", typ, 1), 201)
+		var id string
+		if json.Unmarshal(got["client_id"], &id) != nil || id == "" || string(got["active"]) != "true" {
+			t.Fatal("registration missing ID/active")
+		}
+		var secret *string
+		if json.Unmarshal(got["client_secret"], &secret) != nil || (typ == "public") != (secret == nil) {
+			t.Fatal("incorrect one-time secret policy")
+		}
+		if secret != nil && len(*secret) != 43 {
+			t.Fatal("unexpected secret length")
+		}
+		for _, path := range []string{cp, cp + "/" + id} {
+			raw := getClient(path, 200)
+			if strings.Contains(string(raw), "\"client_secret\"") || strings.Contains(string(raw), "client_secret_hash") || (secret != nil && strings.Contains(string(raw), *secret)) {
+				t.Fatal("secret exposed on subsequent read")
+			}
+		}
+	}
 
 	if _, e := db.ExecContext(ctx, "UPDATE auth_users SET active=false WHERE user_id=$1", other.ID); e != nil {
 		t.Fatal("synthetic blocked target fixture failed")
