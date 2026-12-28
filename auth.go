@@ -97,7 +97,7 @@ func (a *auth) serve(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	a.mu.Unlock()
-	http.DefaultServeMux.ServeHTTP(w, r)
+	serveWebRoutes(http.DefaultServeMux, w, r)
 }
 func readCookie(r *http.Request, name string) string {
 	c, err := r.Cookie(name)
