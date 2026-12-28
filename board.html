@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{index .Names .Current}} — TaskCloud</title>
-<link rel="stylesheet" href="/board.css?v=12">
+<link rel="stylesheet" href="/board.css?v=13">
 <header><strong><i></i> TaskCloud</strong>
 <nav aria-label="{{$.UI.T "Проекты"}}">
 <select aria-label="{{$.UI.T "Текущий проект"}}" onchange="location.assign(this.value)">
@@ -26,6 +26,7 @@
 {{if .Description}}<div><h2>{{$.UI.T "Описание проекта"}}</h2><p>{{.Description}}</p></div>{{end}}
 {{if .Rights.Manage}}<button type="button" class="add" onclick="openProjectDescription()">{{if .Description}}{{$.UI.T "Изменить описание"}}{{else}}{{$.UI.T "Добавить описание"}}{{end}}</button>{{end}}
 </div>{{end}}
+<a class="task-archive-link" href="{{.BoardBase}}/tasks/archived">{{$.UI.T "Архив карточек"}} ({{.ArchiveCount}})</a>
 <div class="board">
 {{range $i := .Order}}
 {{$name := index $.Columns $i}}
@@ -74,8 +75,13 @@
 <label class="picker">{{$.UI.T "Добавить файлы"}}<input name="files" type="file" multiple></label>
 <small>{{$.UI.T "До 25 МБ за одно сохранение"}}</small>
 <div id="pendingFiles" aria-live="polite"></div></fieldset>
-<footer><button type="button" class="add" onclick="this.closest('dialog').close()">{{$.UI.T "Отмена"}}</button><button type="submit">{{$.UI.T "Создать"}}</button><button class="danger" name="action" value="delete" formnovalidate hidden onclick="return confirm('{{$.UI.T "Удалить задачу без возможности восстановления"}}?')">{{$.UI.T "Удалить"}}</button></footer>
+<footer><button type="button" class="add" onclick="this.closest('dialog').close()">{{$.UI.T "Отмена"}}</button><button type="submit">{{$.UI.T "Создать"}}</button>{{if .Rights.Edit}}<button type="button" id="task-archive-open" class="add" hidden>{{$.UI.T "В архив"}}</button>{{end}}</footer>
 </form></dialog>
+{{if .Rights.Edit}}<dialog id="archive-card" aria-labelledby="archive-card-heading"><form method="post">
+<h2 id="archive-card-heading">{{$.UI.T "Перенести карточку в архив?"}}</h2><strong id="archive-card-name"></strong>
+<p>{{$.UI.T "Карточка и её вложения сохранятся. Несохранённые изменения не попадут в архив."}}</p>
+<input type="hidden" name="confirm" value="archive"><footer><button autofocus type="button" class="add" onclick="this.closest('dialog').close()">{{$.UI.T "Отмена"}}</button><button type="submit">{{$.UI.T "В архив"}}</button></footer>
+</form></dialog>{{end}}
 <dialog id="project" aria-labelledby="project-title"><form action="/projects" method="post">
 <h2 id="project-title">{{$.UI.T "Новый проект"}}</h2>
 <label>{{$.UI.T "Название проекта"}}<input autofocus required pattern=".*\S.*" maxlength="70" name="name" placeholder="{{$.UI.T "Например, Учёба"}}"></label>
@@ -205,7 +211,13 @@ function openTask(index, task){
  saved.replaceChildren()
  if(task)document.querySelectorAll('#task-'+task.ID+' .files a').forEach(link=>saved.append(link.cloneNode(true)))
  form.action = task ? base + '/' + task.ID + '/edit' : base
- dialog.querySelector('.danger').hidden = !task
+ const archiveButton=document.getElementById('task-archive-open')
+ if(archiveButton){archiveButton.hidden=!task;archiveButton.onclick=task ? ()=>{
+   const confirmDialog=document.getElementById('archive-card')
+   document.getElementById('archive-card-name').textContent=task.Title
+   confirmDialog.querySelector('form').action=base+'/'+encodeURIComponent(task.ID)+'/archive'
+   confirmDialog.showModal()
+ } : null}
  dialog.querySelector('h2').textContent = task ? '{{$.UI.T "Задача"}} № ' + task.ID : '{{$.UI.T "Новая задача"}}'
  form.querySelector('[type=submit]').textContent = task ? '{{$.UI.T "Сохранить"}}' : '{{$.UI.T "Создать"}}'
  form.elements.title.value = task?.Title ?? ''

@@ -138,3 +138,5 @@ footer {flex-wrap:wrap}
 #archive-project {box-sizing:border-box;width:min(390px,calc(100% - 24px));max-width:100%}
 
 .board-picker {display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px;margin-bottom:1rem}.board-picker label {margin:0;min-width:0;max-width:100%}.board-picker select {width:min(22rem,100%)}
+
+.task-archive-link {display:inline-block;margin:0 0 1rem}.card-archive {max-width:48rem;padding:1rem;overflow-wrap:anywhere}.card-archive ul {list-style:none;padding:0}.card-archive li {background:white;border:1px solid #d3d7e1;border-radius:12px;padding:1rem;margin:.8rem 0}.card-archive form {display:flex;flex-wrap:wrap;align-items:flex-end;gap:.75rem}.card-archive h2 {font-size:1.1rem}#archive-card strong {overflow-wrap:anywhere}

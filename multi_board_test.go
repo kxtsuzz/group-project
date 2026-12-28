@@ -129,7 +129,7 @@ func TestMultiBoardIsolation(t *testing.T) {
 		if w.Body.String() != tc.contents {
 			t.Fatal("wrong board attachment")
 		}
-		if w := get(m[1], "eve"); w.Code != 403 && w.Code != 404 {
+		if w := get(m[1], "eve"); w.Code != 404 {
 			t.Fatalf("outsider file status %d", w.Code)
 		}
 	}

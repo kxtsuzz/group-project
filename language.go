@@ -16,6 +16,17 @@ func (ui profileUI) Column(id int, name string) string {
 }
 
 var english = map[string]string{
+	"Выберите колонку для восстановления": "Select a column for the restored card",
+	"Перенести карточку в архив?":         "Archive this card?",
+	"Архив карточек":                      "Archived cards",
+	"Восстановить":                        "Restore",
+	"Карточка и её вложения сохранятся. Несохранённые изменения не попадут в архив.": "The card and its attachments will be kept. Unsaved edits will not be archived.",
+	"Прежняя колонка":                  "Previous column",
+	"Колонка удалена":                  "Column removed",
+	"Выберите колонку":                 "Choose a column",
+	"Дата архивации":                   "Archived at",
+	"В архив":                          "Archive",
+	"В архиве пока нет карточек":       "No archived cards yet",
 	"Доска с таким названием уже есть": "A board with this name already exists",
 	"Название доски":                   "Board name",
 	"Доска проекта":                    "Project board",
