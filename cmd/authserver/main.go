@@ -13,11 +13,16 @@ import (
 	_ "github.com/lib/pq"
 	"kanban/internal/authclients"
 	"kanban/internal/authkeys"
+	"kanban/internal/authprofile"
 	"kanban/internal/authsessions"
 	"kanban/internal/authusers"
 )
 
 func run(ctx context.Context) error {
+	issuer, profilesEnabled := os.LookupEnv("TASKCLOUD_AUTH_ISSUER")
+	if profilesEnabled && !authsessions.ValidIssuer(issuer) {
+		return errors.New("TASKCLOUD_AUTH_ISSUER must be a trusted HTTPS origin without a path")
+	}
 	dsn := os.Getenv("TASKCLOUD_AUTH_DATABASE_URL")
 	if dsn == "" {
 		return errors.New("set TASKCLOUD_AUTH_DATABASE_URL to a dedicated PostgreSQL database")
@@ -49,6 +54,11 @@ func run(ctx context.Context) error {
 
 	mux := http.NewServeMux()
 	mux.Handle("/oauth2/jwks", authkeys.NewJWKSHandler(store))
+	if profilesEnabled {
+		profiles := authprofile.NewHandler(issuer, store, authusers.Store{DB: db})
+		mux.Handle("/users/me", profiles)
+		mux.Handle("/users/{id}", profiles)
+	}
 	addr := os.Getenv("TASKCLOUD_AUTH_ADDR")
 	if addr == "" {
 		addr = "127.0.0.1:8788"
