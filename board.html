@@ -60,7 +60,7 @@
 {{if $.Rights.Edit}}<button class="add" onclick="openTask({{$i}})">＋ {{$.UI.T "Добавить задачу"}}</button>{{end}}
 </article>{{end}}
 </div></main>
-<dialog id="task" aria-labelledby="heading"><form action="{{.BoardBase}}/tasks" method="post" enctype="multipart/form-data">
+<dialog id="task" aria-labelledby="heading"><form data-board="{{.BoardBase}}" action="{{.BoardBase}}/tasks" method="post" enctype="multipart/form-data">
 <h2 id="heading">{{$.UI.T "Новая задача"}}</h2>
 <label>{{$.UI.T "Название"}}<input autofocus required pattern=".*\S.*" maxlength="120" name="title" placeholder="{{$.UI.T "Например, собрать команду"}}"></label>
 <label>{{$.UI.T "Описание"}}<textarea name="description" rows="4" maxlength="1500"></textarea></label>
@@ -80,6 +80,10 @@
 <label class="picker">{{$.UI.T "Добавить файлы"}}<input name="files" type="file" multiple></label>
 <small>{{$.UI.T "До 25 МБ за одно сохранение"}}</small>
 <div id="pendingFiles" aria-live="polite"></div></fieldset>
+<progress id="task-upload-progress" max="100" hidden aria-label="{{$.UI.T "Передача данных"}}"></progress>
+<p id="task-save-status" role="status" aria-live="polite" tabindex="-1" data-sending="{{$.UI.T "Отправка данных…"}}"
+ data-processing="{{$.UI.T "Данные отправлены. Ожидаем сохранения…"}}"
+ data-uncertain="{{$.UI.T "Не удалось подтвердить сохранение. Перед повтором проверь доску в новой вкладке. Черновик остался в этой форме."}}"></p>
 <footer><button type="button" class="add" onclick="this.closest('dialog').close()">{{$.UI.T "Отмена"}}</button><button type="submit">{{$.UI.T "Создать"}}</button>{{if .Rights.Edit}}<button type="button" id="task-archive-open" class="add" hidden>{{$.UI.T "В архив"}}</button>{{end}}</footer>
 </form></dialog>
 {{if .Rights.Edit}}<dialog id="archive-card" aria-labelledby="archive-card-heading"><form method="post">
@@ -289,4 +293,53 @@ if(typeof Intl!=='undefined' && Intl.DateTimeFormat){
  const fmt=new Intl.DateTimeFormat(document.documentElement.lang||undefined,{year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})
  for(const el of document.querySelectorAll('.card-stamp')){const date=new Date(el.dateTime);if(!Number.isNaN(date.getTime()))el.textContent=fmt.format(date)}
 }
+</script><script id="task-submit-script">
+(function () {
+ const form=document.querySelector('#task form'),dialog=form.closest('dialog'),progress=document.getElementById('task-upload-progress'),status=document.getElementById('task-save-status')
+ if (!window.XMLHttpRequest || !window.FormData) return
+ let pending=false
+ const clear=()=>{if(!pending){progress.hidden=true;status.textContent=''}}
+ dialog.addEventListener('close',clear)
+ dialog.addEventListener('cancel',event=>{if(pending)event.preventDefault()})
+ form.addEventListener('submit',event=>{
+  if(pending){event.preventDefault();return}
+  const xhr=new XMLHttpRequest()
+  if(!xhr.upload)return
+  const data=new FormData(form),buttons=Array.from(form.elements).filter(el=>'disabled' in el && !el.disabled)
+  event.preventDefault()
+  pending=true;buttons.forEach(el=>el.disabled=true)
+  progress.hidden=false;progress.removeAttribute('value')
+  status.textContent=status.dataset.sending
+  const unlock=()=>{pending=false;buttons.forEach(el=>el.disabled=false);progress.hidden=true}
+  const failure=msg=>{unlock();status.textContent=msg;status.focus()}
+  xhr.upload.onprogress=e=>{
+   if(!e.lengthComputable || !e.total)return
+   progress.value=Math.min(100,Math.floor(100*e.loaded/e.total))
+   if(progress.value<100)status.textContent=status.dataset.sending+' '+progress.value+'%'
+  }
+  xhr.upload.onload=()=>{status.textContent=status.dataset.processing;progress.removeAttribute('value')}
+  xhr.onerror=xhr.onabort=xhr.ontimeout=()=>failure(status.dataset.uncertain)
+  xhr.onload=()=>{
+   const json=(xhr.getResponseHeader('Content-Type')||'').split(';')[0].trim().toLowerCase()==='application/json'
+   let body=null
+   if(json){try{body=JSON.parse(xhr.responseText)}catch{}}
+   if(xhr.status>=400 && xhr.status<500 && typeof body?.error==='string' && body.error){
+    failure(body.error);return
+   }
+   if((xhr.status===200 || xhr.status===201) && typeof body?.location==='string'){
+    try{
+     const dest=new URL(body.location,window.location.href)
+     if(dest.origin===window.location.origin && dest.pathname===form.dataset.board && !dest.search && /^#task-[0-9]+$/.test(dest.hash)){
+      // A fragment-only navigation does not fetch the updated board.
+      window.location.replace(dest.href); if(dest.pathname===window.location.pathname) window.location.reload()
+      return
+     }
+    }catch{}
+   }
+   failure(status.dataset.uncertain)
+  }
+  try{xhr.open('POST',form.action);xhr.setRequestHeader('Accept','application/json');xhr.send(data)}
+  catch{failure(status.dataset.uncertain)}
+ })
+})()
 </script></html>

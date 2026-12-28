@@ -16,6 +16,10 @@ func (ui profileUI) Column(id int, name string) string {
 }
 
 var english = map[string]string{
+	"Данные отправлены. Ожидаем сохранения…": "Data sent. Waiting for the board to save…",
+	"Передача данных":                        "Data transfer",
+	"Отправка данных…":                       "Sending data…",
+	"Не удалось подтвердить сохранение. Перед повтором проверь доску в новой вкладке. Черновик остался в этой форме.": "Save not confirmed. Check the board in a new tab before retrying. Your draft is still in this form.",
 	"Общий проект":      "Shared project",
 	"Свой проект":       "Your project",
 	"Каталог проектов":  "Project catalog",
