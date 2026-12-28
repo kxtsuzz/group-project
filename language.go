@@ -16,10 +16,16 @@ func (ui profileUI) Column(id int, name string) string {
 }
 
 var english = map[string]string{
-	"Выберите колонку для восстановления": "Select a column for the restored card",
-	"Перенести карточку в архив?":         "Archive this card?",
-	"Архив карточек":                      "Archived cards",
-	"Восстановить":                        "Restore",
+	"Порядок колонок изменился. Обнови доску": "Column order has changed. Refresh the board.",
+	"Порядок колонок":                         "Column order",
+	"Ниже":                                    "Move down",
+	"Выше":                                    "Move up",
+	"Завершающая колонка, всегда последняя":             "Completion column, always last",
+	"Для перестановки нужны две незавершающие колонки.": "To reorder columns, add at least two columns before the completion column.",
+	"Выберите колонку для восстановления":               "Select a column for the restored card",
+	"Перенести карточку в архив?":                       "Archive this card?",
+	"Архив карточек":                                    "Archived cards",
+	"Восстановить":                                      "Restore",
 	"Карточка и её вложения сохранятся. Несохранённые изменения не попадут в архив.": "The card and its attachments will be kept. Unsaved edits will not be archived.",
 	"Прежняя колонка":                  "Previous column",
 	"Колонка удалена":                  "Column removed",

@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{index .Names .Current}} — TaskCloud</title>
-<link rel="stylesheet" href="/board.css?v=13">
+<link rel="stylesheet" href="/board.css?v=14">
 <header><strong><i></i> TaskCloud</strong>
 <nav aria-label="{{$.UI.T "Проекты"}}">
 <select aria-label="{{$.UI.T "Текущий проект"}}" onchange="location.assign(this.value)">
@@ -20,7 +20,7 @@
 </select></label>{{if .Rights.Manage}}<button class="add" type="button" onclick="const d=document.getElementById('new-board');d.querySelector('form').reset();d.querySelector('input').setCustomValidity('');d.showModal()">＋ {{$.UI.T "Новая доска"}}</button>{{end}}</div>
 <section><div><small>{{$.UI.T "Проект"}}: {{index .Names .Current}}</small><h1>{{if eq .BoardID 0}}{{$.UI.T "Основная доска"}}{{else}}{{.BoardTitle}}{{end}}</h1><p>{{$.UI.T "Всего задач"}} — {{.Total}} · {{$.UI.T "Завершено"}} — {{len (index .Groups .Done)}}</p></div>
 <div>{{if .UI.Account}}<small>{{$.UI.T .Rights.Role}}</small>{{end}}
-{{if .Rights.Manage}}<button class="add" onclick="openColumn()">＋ {{$.UI.T "Колонка"}}</button>{{end}}
+{{if .Rights.Manage}}<button type="button" class="add" onclick="openColumnOrder()">{{$.UI.T "Порядок колонок"}}</button><button class="add" onclick="openColumn()">＋ {{$.UI.T "Колонка"}}</button>{{end}}
 {{if .Rights.Edit}}<button onclick="openTask({{index .Order 0}})">＋ {{$.UI.T "Новая задача"}}</button>{{end}}</div></section>
 {{if or .Description .Rights.Manage}}<div class="project-summary">
 {{if .Description}}<div><h2>{{$.UI.T "Описание проекта"}}</h2><p>{{.Description}}</p></div>{{end}}
@@ -124,6 +124,27 @@
 <h2 id="new-board-heading">{{$.UI.T "Новая доска"}}</h2><label>{{$.UI.T "Название доски"}}<input name="name" autofocus required pattern=".*\S.*" oninput="this.setCustomValidity(Array.from(this.value.trim()).length>70 ? '{{$.UI.T "Введи название от 1 до 70 символов"}}' : '')"></label>
 <footer><button class="add" type="button" onclick="this.closest('dialog').close()">{{$.UI.T "Отмена"}}</button><button type="submit">{{$.UI.T "Создать"}}</button></footer>
 </form></dialog>{{end}}
+{{if .Rights.Manage}}<dialog id="column-order" aria-labelledby="column-order-title"><form method="post" action="{{.BoardBase}}/columns/order">
+<h2 id="column-order-title">{{$.UI.T "Порядок колонок"}}</h2>
+<input type="hidden" name="previous" value="{{.OrderCSV}}"><input type="hidden" name="order" value="{{.OrderCSV}}">
+{{if lt (len .Order) 3}}<p>{{$.UI.T "Для перестановки нужны две незавершающие колонки."}}</p>{{end}}
+<ol id="column-order-list">{{range $id := .Order}}{{$name := $.UI.Column $id (index $.Columns $id)}}<li data-id="{{$id}}" {{if eq $id $.Done}}data-fixed{{end}}><b>{{$name}}</b>
+{{if eq $id $.Done}}<small>{{$.UI.T "Завершающая колонка, всегда последняя"}}</small>{{else}}<span><button class="add" type="button" data-step="-1" aria-label="{{$.UI.T "Выше"}}: {{$name}}">{{$.UI.T "Выше"}}</button><button class="add" type="button" data-step="1" aria-label="{{$.UI.T "Ниже"}}: {{$name}}">{{$.UI.T "Ниже"}}</button></span>{{end}}</li>{{end}}</ol>
+<p class="order-status" aria-live="polite"></p>
+<footer><button type="button" autofocus class="add" onclick="this.closest('dialog').close()">{{$.UI.T "Отмена"}}</button><button type="submit" disabled>{{$.UI.T "Сохранить"}}</button></footer>
+</form></dialog>
+<script>
+{
+ const dlg=document.getElementById('column-order'),f=dlg.querySelector('form'),list=dlg.querySelector('ol'),rows=Array.from(list.children)
+ function sync(){
+  Array.from(list.children).forEach((row,i)=>{for(const b of row.querySelectorAll('[data-step]')){const neighbor=list.children[i+Number(b.dataset.step)];b.disabled=!neighbor || neighbor.hasAttribute('data-fixed')}})
+  f.elements.order.value=Array.from(list.children,row=>row.dataset.id).join(',')
+  f.querySelector('[type=submit]').disabled=f.elements.order.value===f.elements.previous.value
+ }
+ window.openColumnOrder=()=>{list.replaceChildren(...rows);dlg.querySelector('.order-status').textContent='';sync();dlg.showModal()}
+ list.onclick=(e)=>{const b=e.target.closest('[data-step]');if(!b||b.disabled)return;const row=b.closest('li'),step=Number(b.dataset.step),next=step<0?row.previousElementSibling:row.nextElementSibling;if(!next||next.hasAttribute('data-fixed'))return;if(step<0)list.insertBefore(row,next);else list.insertBefore(next,row);sync();const focus=b.disabled?row.querySelector('button:not(:disabled)'):b;if(focus)focus.focus();dlg.querySelector('.order-status').textContent=row.querySelector('b').textContent+': '+(Array.from(list.children).indexOf(row)+1)+' / '+rows.length}
+}
+</script>{{end}}
 <dialog id="column" aria-labelledby="column-heading"><form action="{{.BoardBase}}/columns" method="post">
 <h2 id="column-heading">{{$.UI.T "Новая колонка"}}</h2>
 <input type="hidden" name="id">
