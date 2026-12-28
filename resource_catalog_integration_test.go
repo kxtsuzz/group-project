@@ -101,7 +101,17 @@ func TestPostgresExchangeResourceVisibility(t *testing.T) {
 	if e != nil {
 		t.Fatal("fixture path")
 	}
-	t.Chdir(t.TempDir())
+	if demo := os.Getenv("TASKCLOUD_TEST_DEMO_DIR"); demo != "" {
+		if !filepath.IsAbs(demo) || filepath.Dir(demo) != filepath.Clean(os.TempDir()) || !strings.HasPrefix(filepath.Base(demo), "TaskCloud-API-Fixture-") {
+			t.Fatal("invalid synthetic demo directory")
+		}
+		if e := os.Mkdir(demo, 0700); e != nil {
+			t.Fatal("demo fixture requires a new directory")
+		}
+		t.Chdir(demo)
+	} else {
+		t.Chdir(t.TempDir())
+	}
 	makeSpace := func(provider, id, name string) *Workspace {
 		t.Helper()
 		key := legacyWorkspaceID(provider, id)
@@ -124,7 +134,11 @@ func TestPostgresExchangeResourceVisibility(t *testing.T) {
 	a := &auth{spaces: map[string]*Workspace{me.user(): me, host.user(): host, foreign.user(): foreign}, teams: map[string]team{share: {Members: map[string]member{host.user(): {Name: "Owner", Role: owner}, me.user(): {Name: "Guest", Role: viewer}}}}}
 	mux := http.NewServeMux()
 	mux.Handle("/oauth2/token", authgrant.NewExchangeHandler(issuer, db))
-	mux.Handle("/api/v1/projects", newResourceCatalog(issuer, db, a))
+	api := newResourceAPI(issuer, db, a)
+	mux.Handle("/api/v1/projects", api)
+	mux.Handle("/api/v1/projects/", api)
+	mux.HandleFunc("GET /projects/{project}/tasks/{id}", a.board)
+	a.sessions = map[string]session{"fixture-web": {space: me}}
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 	vals := url.Values{"grant_type": {exchange}, "resource": {"urn:core:internal"}, "subject_token_type": {access}, "subject_token": {p.AccessToken}, "client_id": {c.ID}, "client_secret": {secret}}
@@ -197,6 +211,7 @@ func TestPostgresExchangeResourceVisibility(t *testing.T) {
 	if len(got) != 2 || got[me.key(0)].Role != owner || got[share].Role != viewer || len(got[share].Boards) != 2 || got[share].Boards[1].Name != "Nested board" {
 		t.Fatal("wrong project or board visibility")
 	}
+	testResourceTaskLifecycle(t, srv, x.Token, me, host, foreign)
 	if python := os.Getenv("TASKCLOUD_TEST_PYTHON"); python != "" {
 		run := func(bearer, want string, args ...string) {
 			t.Helper()
@@ -211,6 +226,13 @@ func TestPostgresExchangeResourceVisibility(t *testing.T) {
 		}
 		run(x.Token, "/boards "+share, "/projects")
 		run(x.Token, "Nested board", "/boards", share)
+		run(x.Token, "API-updated card", "/tasks", me.key(0), "0")
+		run(x.Token, "API-updated card", "/task", me.key(0), "0", "1")
+		run(x.Token, "Карточка №1 в колонке 0", "/move", me.key(0), "0", "1", "0")
+		run(x.Token, "Карточка №1 в колонке 1", "/move", me.key(0), "0", "1", "1")
+		if me.boards[0].tasks[0].Column != 1 {
+			t.Fatal("Python adapter move not persisted")
+		}
 		run(p.AccessToken, "Сессия недействительна", "/projects")
 		run(wrongScope, "Нет доступа", "/projects")
 		t.Log("Python command adapter: projects, boards, 401 and 403 passed")
