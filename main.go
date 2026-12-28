@@ -15,6 +15,7 @@ import (
 )
 
 type Task struct {
+	TaskMetadata
 	Archived           bool       `json:"Archived,omitempty"`
 	ArchivedAt         *time.Time `json:"ArchivedAt,omitempty"`
 	Files              []Attachment
@@ -172,7 +173,7 @@ func (s *Workspace) handle(w http.ResponseWriter, r *http.Request, i int, ui pro
 			b.transition(w, r, false)
 			return
 		}
-		b.change(w, r, people)
+		b.change(w, r, people, ui)
 		return
 	}
 	description := primary.description
@@ -290,7 +291,7 @@ func (b *Board) changeColumn(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, boardBaseFor(r)+"#column-"+strconv.Itoa(id), 303)
 }
 
-func (b *Board) change(w http.ResponseWriter, r *http.Request, people map[string]string) {
+func (b *Board) change(w http.ResponseWriter, r *http.Request, people map[string]string, creator profileUI) {
 	r.Body = http.MaxBytesReader(w, r.Body, 32768)
 	if err := r.ParseForm(); err != nil {
 		uiError(w, r, "Ошибка формы", 400)
@@ -335,6 +336,7 @@ func (b *Board) change(w http.ResponseWriter, r *http.Request, people map[string
 		}
 		task := Task{ID: id, Title: title, Description: desc, Column: col, Due: due}
 		if id <= len(next) {
+			task.TaskMetadata = next[id-1].TaskMetadata
 			task.Files = append([]Attachment(nil), next[id-1].Files...)
 		}
 		assigned := map[string]bool{}
@@ -364,6 +366,15 @@ func (b *Board) change(w http.ResponseWriter, r *http.Request, people map[string
 			next[id-1] = task
 		}
 	}
+	now := time.Now().UTC()
+	if id > len(b.tasks) {
+		next[id-1].CreatedAt = &now
+		if creator.ID != "" {
+			next[id-1].AuthorID = creator.ID
+			next[id-1].AuthorName = creator.Account
+		}
+	}
+	next[id-1].UpdatedAt = &now
 	if err := save(b.path, next); err != nil {
 		log.Print(err)
 		uiError(w, r, "Не удалось сохранить доску", 500)

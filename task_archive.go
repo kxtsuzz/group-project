@@ -12,6 +12,7 @@ import (
 var taskArchivePage = templates("task_archive.html", nil)
 
 type archivedTaskRow struct {
+	TaskMetadata
 	archivedTime                  *time.Time
 	ID                            int
 	Title, ArchivedAt, ColumnName string
@@ -35,7 +36,7 @@ func renderTaskArchive(w http.ResponseWriter, r *http.Request, ui profileUI, rig
 		if t.ID == 0 || !t.Archived {
 			continue
 		}
-		row := archivedTaskRow{ID: t.ID, Title: t.Title, NeedsColumn: true}
+		row := archivedTaskRow{TaskMetadata: t.TaskMetadata, ID: t.ID, Title: t.Title, NeedsColumn: true}
 		if t.ArchivedAt != nil {
 			row.archivedTime = t.ArchivedAt
 			row.ArchivedAt = t.ArchivedAt.UTC().Format(time.RFC3339)
@@ -112,6 +113,11 @@ func (b *Board) transition(w http.ResponseWriter, r *http.Request, legacy bool) 
 		t.Archived = true
 		t.ArchivedAt = &now
 	}
+	updated := time.Now().UTC()
+	if t.ArchivedAt != nil {
+		updated = *t.ArchivedAt
+	}
+	t.UpdatedAt = &updated
 	if err := save(b.path, next); err != nil {
 		uiError(w, r, "Не удалось сохранить доску", 500)
 		return

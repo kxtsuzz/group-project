@@ -132,7 +132,12 @@ func TestTaskArchiveRoundTrip(t *testing.T) {
 	status(post(restore, "alice", ""), 303)
 	reload()
 	reb, _, _ := alice.boards[0].boardByPath("1")
-	if !reflect.DeepEqual(reb.tasks[0], task) {
+	restored := reb.tasks[0]
+	if restored.UpdatedAt == nil {
+		t.Fatal("missing restoration timestamp")
+	}
+	restored.UpdatedAt = task.UpdatedAt
+	if !reflect.DeepEqual(restored, task) {
 		t.Fatal("restoration changed persisted fields")
 	}
 	w = get(file, "alice")
@@ -149,9 +154,15 @@ func TestTaskArchiveRoundTrip(t *testing.T) {
 	reload()
 	reb, _, _ = alice.boards[0].boardByPath("1")
 	task.Column = 1
-	if !reflect.DeepEqual(reb.tasks[0], task) {
+	restored = reb.tasks[0]
+	if restored.UpdatedAt == nil {
+		t.Fatal("missing restoration timestamp")
+	}
+	restored.UpdatedAt = task.UpdatedAt
+	if !reflect.DeepEqual(restored, task) {
 		t.Fatal("explicit restore did not preserve other fields")
 	}
+	task = reb.tasks[0]
 	if e := os.Mkdir(reb.path+".tmp", 0700); e != nil {
 		t.Fatal(e)
 	}
