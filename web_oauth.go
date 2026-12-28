@@ -166,7 +166,7 @@ func (o *webOAuth) tokens(ctx context.Context, form url.Values) (webSession, err
 	}
 	now := time.Now()
 	claims, e := authsessions.VerifyAccess(token.AccessToken, o.issuer, audience, now, keys)
-	if e != nil || claims.Subject == "" || claims.ClientID != o.id || claims.Scope != token.Scope {
+	if e != nil || claims.ExpiresAt <= now.Unix()+60 || claims.Subject == "" || claims.ClientID != o.id || claims.Scope != token.Scope {
 		return s, authsessions.ErrInvalidInput
 	}
 	return webSession{Resource: audience, Pair: token.Pair, UserID: claims.Subject, Scope: token.Scope, Created: now.Unix(), Expires: claims.ExpiresAt}, nil

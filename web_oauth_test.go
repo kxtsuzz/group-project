@@ -46,7 +46,15 @@ func TestWebOAuth(t *testing.T) {
 			if r.PostFormValue("subject_token") == "" || r.PostFormValue("subject_token_type") != accessTokenType || r.PostFormValue("resource") != srv.URL || r.PostFormValue("client_secret") != "secret" {
 				t.Error("wrong exchange form")
 			}
-			access, err := signer.Sign(r.Context(), authsessions.Grant{UserID: "user", ClientID: "web", Resource: srv.URL, Scopes: []string{"core:read:write"}}, time.Now())
+			issued := time.Now()
+			if r.PostFormValue("subject_token") == "near-expiry" {
+				issued = issued.Add(-250 * time.Second)
+			}
+			aud := srv.URL
+			if r.PostFormValue("subject_token") == "wrong-audience" {
+				aud = coreAudience
+			}
+			access, err := signer.Sign(r.Context(), authsessions.Grant{UserID: "user", ClientID: "web", Resource: aud, Scopes: []string{"core:read:write"}}, issued)
 			if err != nil {
 				t.Error(err)
 			}
@@ -154,6 +162,15 @@ func TestWebOAuth(t *testing.T) {
 			raw, _ := server.Get("session:" + sid.Value)
 			if json.Unmarshal([]byte(raw), &s) != nil || s.UserID != "user" || s.RefreshToken != "refresh" {
 				t.Fatal("session not persisted")
+			}
+			bad := s
+			bad.AccessToken = "wrong-audience"
+			if _, err := o.forAudience(t.Context(), sid.Value, bad, srv.URL); err != authsessions.ErrInvalidInput {
+				t.Fatal("wrong audience accepted", err)
+			}
+			bad.AccessToken = "near-expiry"
+			if _, err := o.forAudience(t.Context(), sid.Value, bad, srv.URL); err != authsessions.ErrInvalidInput {
+				t.Fatal("short-lived token accepted", err)
 			}
 			exchanges.Store(0)
 			for range 2 {

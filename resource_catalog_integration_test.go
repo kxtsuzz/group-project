@@ -214,6 +214,7 @@ func TestPostgresExchangeResourceVisibility(t *testing.T) {
 	if len(got) != 2 || got[me.key(0)].Role != owner || got[share].Role != viewer || len(got[share].Boards) != 2 || got[share].Boards[1].Name != "Nested board" {
 		t.Fatal("wrong project or board visibility")
 	}
+	testBrowserTokens(t, db, a, c.ID, secret, u.ID)
 	testResourceTaskLifecycle(t, srv, x.Token, me, host, foreign)
 	py, exe := os.Getenv("TASKCLOUD_TELEGRAM_E2E_PYTHON"), os.Getenv("TASKCLOUD_TEST_MCP_EXE")
 	combined := os.Getenv("TASKCLOUD_TEST_COMBINED_E2E") == "yes"
