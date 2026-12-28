@@ -1,3 +1,7 @@
+.archive-submit {background:#a21c3a;color:white}
+#archive-project h2,#archive-project strong {overflow-wrap:anywhere}
+.empty-projects {max-width:42rem;margin:2rem auto;padding:1rem}
+.empty-projects button {margin-top:1rem}
 .project-summary {display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:12px;margin:0 0 20px}
 .project-summary>div {flex:1 1 22rem;min-width:0}
 .project-summary h2 {margin:0 0 4px;font-size:14px}

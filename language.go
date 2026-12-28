@@ -16,10 +16,15 @@ func (ui profileUI) Column(id int, name string) string {
 }
 
 var english = map[string]string{
-	"Описание проекта":                "Project description",
-	"Изменить описание":               "Edit description",
-	"Добавить описание":               "Add description",
-	"Необязательно, до 1000 символов": "Optional, up to 1000 characters",
+	"Не удалось архивировать проект": "Could not archive the project",
+	"Удалить проект":                 "Delete project",
+	"Все участники, включая владельца, потеряют доступ. Данные останутся на диске.": "Everyone, including the owner, will lose access. The data will remain on disk.",
+	"Введи точное название проекта":                            "Enter the exact project name",
+	"Нет доступных проектов":                                   "No accessible projects",
+	"Описание проекта":                                         "Project description",
+	"Изменить описание":                                        "Edit description",
+	"Добавить описание":                                        "Add description",
+	"Необязательно, до 1000 символов":                          "Optional, up to 1000 characters",
 	"Описание проекта должно содержать не более 1000 символов": "Project description must be 1000 characters or fewer",
 	"Не удалось сохранить описание проекта":                    "Could not save the project description",
 	"Вложения":                    "Attachments",

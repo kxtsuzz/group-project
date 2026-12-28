@@ -11,6 +11,7 @@
 </select>
 <button class="add" onclick="document.getElementById('project').showModal()">＋ {{$.UI.T "Новый проект"}}</button>
 {{if .UI.Account}}<a href="/projects/{{.Current}}/team">{{$.UI.T "Команда"}}</a>{{end}}
+{{if eq .Rights.Role "Владелец"}}<button type="button" class="add archive-open" onclick="const d=document.getElementById('archive-project'); d.querySelector('form').reset(); d.querySelector('.archive-submit').disabled=true; d.showModal()">{{$.UI.T "Удалить проект"}}</button>{{end}}
 </nav>
 {{template "profile" .UI}}</header>
 <main>
@@ -85,6 +86,12 @@
 <label>{{$.UI.T "Описание"}}<textarea autofocus name="description" rows="5" data-project-description aria-describedby="edit-project-description-hint">{{.Description}}</textarea></label>
 <small id="edit-project-description-hint">{{$.UI.T "Необязательно, до 1000 символов"}}</small>
 <footer><button type="button" class="add" onclick="this.closest('dialog').close()">{{$.UI.T "Отмена"}}</button><button type="submit">{{$.UI.T "Сохранить"}}</button></footer>
+</form></dialog>{{end}}
+{{if eq .Rights.Role "Владелец"}}<dialog id="archive-project" aria-labelledby="archive-heading" aria-describedby="archive-warning"><form method="post" action="/projects/{{.Current}}/archive">
+<h2 id="archive-heading">{{$.UI.T "Удалить проект"}}: {{index .Names .Current}}</h2>
+<p id="archive-warning">{{$.UI.T "Все участники, включая владельца, потеряют доступ. Данные останутся на диске."}}</p>
+<label>{{$.UI.T "Введи точное название проекта"}}: <strong id="archive-confirm-title">{{index .Names .Current}}</strong><input required name="confirm_name" oninput="this.form.querySelector('.archive-submit').disabled = this.value !== document.getElementById('archive-confirm-title').textContent" autocomplete="off" spellcheck="false"></label>
+<footer><button autofocus type="button" class="add" onclick="this.closest('dialog').close()">{{$.UI.T "Отмена"}}</button><button type="submit" class="archive-submit" disabled>{{$.UI.T "Удалить проект"}}</button></footer>
 </form></dialog>{{end}}
 <dialog id="column" aria-labelledby="column-heading"><form action="/projects/{{.Current}}/columns" method="post">
 <h2 id="column-heading">{{$.UI.T "Новая колонка"}}</h2>
