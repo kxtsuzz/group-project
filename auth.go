@@ -112,6 +112,11 @@ func cookie(w http.ResponseWriter, name, value string, seconds int) {
 	http.SetCookie(w, &http.Cookie{Name: name, Value: value, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: seconds})
 }
 func (a *auth) board(w http.ResponseWriter, r *http.Request) {
+	if r.Method == "POST" && strings.HasPrefix(strings.ToLower(r.Header.Get("Content-Type")), "multipart/form-data") {
+		if !parseUpload(w, r) {
+			return
+		}
+	}
 	sid := readCookie(r, "session_id")
 	a.mu.Lock()
 	space := a.spaces["local"]

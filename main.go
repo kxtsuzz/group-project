@@ -15,6 +15,7 @@ import (
 )
 
 type Task struct {
+	Files              []Attachment
 	ID                 int
 	Title, Description string
 	Column             int
@@ -257,6 +258,9 @@ func (b *Board) change(w http.ResponseWriter, r *http.Request, people map[string
 			return
 		}
 		task := Task{ID: id, Title: title, Description: desc, Column: col, Due: due}
+		if id <= len(next) {
+			task.Files = append([]Attachment(nil), next[id-1].Files...)
+		}
 		assigned := map[string]bool{}
 		for _, uid := range r.PostForm["assignees"] {
 			if people[uid] == "" || assigned[uid] {
@@ -274,6 +278,9 @@ func (b *Board) change(w http.ResponseWriter, r *http.Request, people map[string
 			}
 			seen[key] = true
 			task.Labels = append(task.Labels, key)
+		}
+		if !b.attach(w, r, &task) {
+			return
 		}
 		if id > len(next) {
 			next = append(next, task)
@@ -348,6 +355,7 @@ func main() {
 	http.HandleFunc("POST /projects/{project}/columns", a.board)
 	http.HandleFunc("GET /board.css", func(w http.ResponseWriter, r *http.Request) { http.ServeFile(w, r, "board.css") })
 	http.HandleFunc("POST /projects/{project}/tasks", a.board)
+	http.HandleFunc("GET /projects/{project}/tasks/{id}/files/{file}", a.download)
 	http.HandleFunc("POST /projects/{project}/tasks/{id}/edit", a.board)
 	http.HandleFunc("POST /projects/{project}/tasks/{id}/move", a.board)
 	log.Println("http://127.0.0.1:8787")

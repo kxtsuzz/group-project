@@ -16,6 +16,14 @@ func (ui profileUI) Column(id int, name string) string {
 }
 
 var english = map[string]string{
+	"Вложения":                    "Attachments",
+	"Добавить файлы":              "Add files",
+	"До 25 МБ за одно сохранение": "Up to 25 MB per save",
+	"Не удалось прочитать форму. Лимит загрузки — 25 МБ": "Could not read the form. Upload limit is 25 MB",
+	"Недопустимое имя файла":                             "Invalid file name",
+	"Не удалось сохранить вложение":                      "Could not save attachment",
+	"Скачать": "Download",
+	"Общий размер файлов превышает 25 МБ": "Combined file size exceeds 25 MB",
 	"Исполнители": "Assignees",
 	"Проверь исполнителей и обнови доску":         "Check the assignees and refresh the board",
 	"Введи название от 1 до 70 символов":          "Enter a name between 1 and 70 characters",
