@@ -45,6 +45,10 @@ func (c AccessClaims) GetExpirationTime() (*jwt.NumericDate, error) {
 	return jwt.NewNumericDate(time.Unix(c.ExpiresAt, 0)), nil
 }
 func (c AccessClaims) GetNotBefore() (*jwt.NumericDate, error) { return nil, nil }
+
+// ValidIssuer reports whether v is a configured HTTPS origin.
+func ValidIssuer(v string) bool { return validIssuer(v) }
+
 func validIssuer(v string) bool {
 	u, e := url.Parse(v)
 	return e == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil && u.Path == "" && v == "https://"+u.Host && !strings.ContainsAny(v, "?#")
@@ -84,6 +88,9 @@ func (s JWTSigner) SignInTx(ctx context.Context, tx *sql.Tx, g Grant, now time.T
 	return s.Sign(ctx, g, now)
 }
 
+// ErrWrongAudience identifies an otherwise verified token for a different resource.
+var ErrWrongAudience = errors.New("authsessions: token issued for another audience")
+
 func VerifyAccess(raw, issuer, audience string, now time.Time, keys []authkeys.PublicKey) (AccessClaims, error) {
 	if !validIssuer(issuer) || audience == "" {
 		return AccessClaims{}, ErrInvalidInput
@@ -104,7 +111,7 @@ func VerifyAccess(raw, issuer, audience string, now time.Time, keys []authkeys.P
 			}
 		}
 		return nil, errAccessToken
-	}, jwt.WithValidMethods([]string{"RS256"}), jwt.WithStrictDecoding(), jwt.WithIssuer(issuer), jwt.WithAudience(audience), jwt.WithExpirationRequired(), jwt.WithIssuedAt(), jwt.WithTimeFunc(func() time.Time { return now }))
+	}, jwt.WithValidMethods([]string{"RS256"}), jwt.WithStrictDecoding(), jwt.WithIssuer(issuer), jwt.WithExpirationRequired(), jwt.WithIssuedAt(), jwt.WithTimeFunc(func() time.Time { return now }))
 	if e != nil || !t.Valid || c.IssuedAt <= 0 || c.ExpiresAt-c.IssuedAt != 300 {
 		return AccessClaims{}, errAccessToken
 	}
@@ -115,6 +122,9 @@ func VerifyAccess(raw, issuer, audience string, now time.Time, keys []authkeys.P
 	g := Grant{ClientID: c.ClientID, UserID: c.Subject, Resource: c.Audience, Scopes: strings.Split(c.Scope, " ")}
 	if g.Validate() != nil {
 		return AccessClaims{}, errAccessToken
+	}
+	if c.Audience != audience {
+		return AccessClaims{}, ErrWrongAudience
 	}
 	return c, nil
 }
