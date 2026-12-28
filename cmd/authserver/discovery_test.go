@@ -12,7 +12,7 @@ func TestDiscovery(t *testing.T) {
 	const origin = "https://auth.example.test"
 	for _, enabled := range []bool{false, true} {
 		mux := http.NewServeMux()
-		registerDiscovery(mux, origin, enabled)
+		registerDiscovery(mux, origin, enabled, false)
 		request := func(method, query string) *httptest.ResponseRecorder {
 			r := httptest.NewRequest(method, "http://wrong.example/.well-known/oauth-authorization-server"+query, nil)
 			r.Header.Set("X-Forwarded-Host", "wrong.example")

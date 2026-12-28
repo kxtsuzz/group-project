@@ -161,10 +161,7 @@ func TestPostgresCombinedTokenEndpoint(t *testing.T) {
 	registerTokenRoute(mux, issuer, db, &authstate.DeviceStore{Redis: rs})
 	v := oauth2.GenerateVerifier()
 	req := authrequest.Request{ClientID: c.ID, Provider: "github", RedirectURI: c.RedirectURIs[0], ChallengeMethod: "S256", Challenge: oauth2.S256ChallengeFromVerifier(v), Resource: g.Resource, Scopes: g.Scopes}
-	code, err := (authstate.CodeStore{Redis: rs}).Issue(ctx, authstate.Authorization{Request: req, Identity: authusers.Identity{IDP: "github", IDPUserID: "12345"}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	code := browserLogin(t, mux, clients, authstate.CodeStore{Redis: rs}, issuer, req)
 	form := url.Values{"grant_type": {"authorization_code"}, "code": {code}, "resource": {g.Resource}, "redirect_uri": {req.RedirectURI}, "code_verifier": {v, v}}
 	call(form, 400, "invalid_request")
 	form.Set("code_verifier", v)
@@ -178,4 +175,14 @@ func TestPostgresCombinedTokenEndpoint(t *testing.T) {
 		t.Fatal("wrong code grant")
 	}
 	call(form, 400, "invalid_grant")
+	req.Provider = "yandex"
+	mux = http.NewServeMux()
+	registerTokenRoute(mux, issuer, db, &authstate.DeviceStore{Redis: rs})
+	form.Set("code", browserLogin(t, mux, clients, authstate.CodeStore{Redis: rs}, issuer, req))
+	second := call(form, 200, "")
+	yToken, _ := second["access_token"].(string)
+	y, err := authsessions.VerifyAccess(yToken, issuer, g.Resource, time.Now(), public)
+	if err != nil || y.Subject == u.ID || y.Subject == "" {
+		t.Fatal("provider identities merged")
+	}
 }

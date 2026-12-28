@@ -73,7 +73,18 @@ func run(ctx context.Context) error {
 	}
 	mux.Handle("/oauth2/jwks", authkeys.NewJWKSHandler(store))
 	if profilesEnabled {
-		registerDiscovery(mux, issuer, devices != nil)
+		providers, err := configuredProviders(issuer)
+		if err != nil {
+			return err
+		}
+		if len(providers) > 0 {
+			if devices == nil {
+				return errors.New("browser login requires TASKCLOUD_DEVICE_REDIS_URL")
+			}
+			flow := browserFlow{issuer, authclients.Store{DB: db}, authstate.CodeStore{Redis: devices.Redis}, providers}
+			flow.register(mux)
+		}
+		registerDiscovery(mux, issuer, devices != nil, len(providers) > 0)
 		registerTokenRoute(mux, issuer, db, devices)
 		profiles := authprofile.NewHandler(issuer, store, authusers.Store{DB: db})
 		mux.Handle("/users/me", profiles)

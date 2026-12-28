@@ -9,7 +9,7 @@ import (
 const discoveryPath = "/.well-known/oauth-authorization-server"
 
 // Use the validated issuer from startup, never the incoming Host or forwarded headers.
-func registerDiscovery(mux *http.ServeMux, issuer string, devices bool) {
+func registerDiscovery(mux *http.ServeMux, issuer string, devices, browser bool) {
 	grants := []authgrant.Kind{authgrant.Refresh, authgrant.Exchange}
 	metadata := map[string]any{
 		"issuer":                                issuer,
@@ -22,6 +22,13 @@ func registerDiscovery(mux *http.ServeMux, issuer string, devices bool) {
 	if devices {
 		grants = append(grants, authgrant.Device)
 		metadata["device_authorization_endpoint"] = issuer + "/oauth2/device/authorize"
+		metadata["code_challenge_methods_supported"] = []string{"S256"}
+	}
+	if browser {
+		grants = append(grants, authgrant.Code)
+		metadata["authorization_endpoint"] = issuer + "/oauth2/authorize"
+		metadata["response_types_supported"] = []string{"code"}
+		metadata["response_modes_supported"] = []string{"query"}
 		metadata["code_challenge_methods_supported"] = []string{"S256"}
 	}
 	metadata["grant_types_supported"] = grants
