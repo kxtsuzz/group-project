@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"kanban/internal/resourceapi"
+	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 )
@@ -69,5 +71,39 @@ func TestResourceCreationIdempotency(t *testing.T) {
 	}
 	if len(reloaded.boards[0].tasks) != 3 {
 		t.Fatal("unkeyed creates must remain independent")
+	}
+}
+
+func TestCreationReceiptAbsentFromEditableBoard(t *testing.T) {
+	s, e := loadWorkspace(t.TempDir()+"/", "")
+	if e != nil {
+		t.Fatal(e)
+	}
+	title := "Receipt fixture"
+	col := 0
+	b := s.boards[0]
+	_, e = writeTaskThroughBoard(context.Background(), b, profileUI{ID: "fixture"}, nil, "", "create", resourceapi.TaskInput{Title: &title, Column: &col, IdempotencyKey: "test-delivery-marker"})
+	if e != nil {
+		t.Fatal(e)
+	}
+	receipt := b.tasks[0].CreationReceipt
+	if receipt == nil {
+		t.Fatal("fixture missing persisted receipt")
+	}
+	req := httptest.NewRequest("GET", "/projects/0", nil)
+	req.SetPathValue("project", "0")
+	w := httptest.NewRecorder()
+	s.handle(w, req, 0, profileUI{Language: "en"}, map[string]string{"0": "Fixture"}, permissions(owner), nil, nil)
+	body := w.Body.String()
+	if w.Code != 200 || !strings.Contains(body, title) || !strings.Contains(body, "openTask(") {
+		t.Fatal("missing editable board")
+	}
+	for _, x := range []string{receipt.RequestKey, receipt.Payload, "test-delivery-marker", "creation_receipt", "CreationReceipt"} {
+		if strings.Contains(body, x) {
+			t.Fatal("internal delivery metadata appeared in board output")
+		}
+	}
+	if b.tasks[0].CreationReceipt != receipt {
+		t.Fatal("rendering modified persisted model")
 	}
 }
