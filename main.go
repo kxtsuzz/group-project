@@ -15,7 +15,8 @@ import (
 )
 
 type Task struct {
-	Position int `json:"Position,omitempty"`
+	CreationReceipt *creationReceipt `json:"creation_receipt,omitempty"`
+	Position        int              `json:"Position,omitempty"`
 	TaskMetadata
 	Archived           bool       `json:"Archived,omitempty"`
 	ArchivedAt         *time.Time `json:"ArchivedAt,omitempty"`
@@ -225,6 +226,7 @@ func (s *Workspace) handle(w http.ResponseWriter, r *http.Request, i int, ui pro
 			continue
 		}
 		total++
+		task.CreationReceipt = nil // Internal delivery metadata is not part of the board UI.
 		groups[task.Column] = append(groups[task.Column], task)
 	}
 	for _, group := range groups {
@@ -359,6 +361,7 @@ func (b *Board) change(w http.ResponseWriter, r *http.Request, people map[string
 		}
 		task := Task{ID: id, Title: title, Description: desc, Column: col, Due: due}
 		if id <= len(next) {
+			task.CreationReceipt = next[id-1].CreationReceipt
 			task.Position = next[id-1].Position
 			task.TaskMetadata = next[id-1].TaskMetadata
 			task.Files = append([]Attachment(nil), next[id-1].Files...)
@@ -395,6 +398,7 @@ func (b *Board) change(w http.ResponseWriter, r *http.Request, people map[string
 	}
 	now := time.Now().UTC()
 	if id > len(b.tasks) {
+		next[id-1].CreationReceipt, _ = r.Context().Value(creationReceiptContext{}).(*creationReceipt)
 		next[id-1].CreatedAt = &now
 		if creator.ID != "" {
 			next[id-1].AuthorID = creator.ID

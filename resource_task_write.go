@@ -54,6 +54,12 @@ func writeTaskThroughBoard(ctx context.Context, b *Board, actor profileUI, peopl
 		if task != "" || v.Title == nil || v.Column == nil {
 			return 0, invalid
 		}
+		var prior int
+		var e error
+		ctx, prior, e = prepareCreation(ctx, b, actor.ID, v)
+		if e != nil || prior != 0 {
+			return prior, e
+		}
 	case "edit", "move":
 		num, e := strconv.Atoi(task)
 		if e != nil || num < 1 || num > len(b.tasks) || strconv.Itoa(num) != task || b.tasks[num-1].ID != num || b.tasks[num-1].Archived || !b.columnActive(b.tasks[num-1].Column) {

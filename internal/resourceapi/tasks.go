@@ -26,6 +26,7 @@ func sendFault(w http.ResponseWriter, status int, code string) {
 }
 
 type TaskInput struct {
+	IdempotencyKey          string `json:"-"`
 	Title, Description, Due *string
 	Column                  *int
 	Labels, Assignees       *[]string
@@ -56,6 +57,17 @@ type TaskWrite func(context.Context, string, string, string, string, string, str
 func parseTask(r *http.Request, w http.ResponseWriter, op string) (TaskInput, error) {
 	var in TaskInput
 	bad := Fault{400, "invalid_request"}
+	if vs := r.Header.Values("Idempotency-Key"); len(vs) > 0 {
+		if op != "create" || len(vs) != 1 || len(vs[0]) == 0 || len(vs[0]) > 128 {
+			return in, bad
+		}
+		for _, c := range vs[0] {
+			if c < 33 || c > 126 || c == ',' {
+				return in, bad
+			}
+		}
+		in.IdempotencyKey = vs[0]
+	}
 	mt, _, e := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if len(r.Header.Values("Content-Type")) != 1 || e != nil || mt != "application/json" {
 		return in, Fault{415, "unsupported_media_type"}
