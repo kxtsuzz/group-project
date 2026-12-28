@@ -8,7 +8,11 @@ import sys
 import time
 from contextlib import closing
 
-from catalog_adapter import CatalogError, PROJECT, endpoint, handle, number, request_json
+from catalog_adapter import CatalogError, TemporaryError, PROJECT, endpoint, handle, number, request_json
+
+
+class RetryDelivery(Exception):
+    pass
 
 
 def _hash(*values):
@@ -26,7 +30,7 @@ def _ledger(path):
     return db
 
 
-def handle_update(update, origin, lookup_session, db_path, bot_namespace, *, now=time.time):
+def handle_update(update, origin, lookup_session, db_path, bot_namespace, *, now=time.time, retry_transient=False):
     """lookup_session(sender_id) is trusted; it is not derived from message text."""
     endpoint(origin)
     if not isinstance(bot_namespace,str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,80}",bot_namespace):
@@ -49,7 +53,10 @@ def handle_update(update, origin, lookup_session, db_path, bot_namespace, *, now
     first, _, description = text.partition("\n")
     parts = first.split(maxsplit=4)
     if not parts or parts[0] != "/create":
-        return handle(text,origin,token)
+        try:
+            return handle(text,origin,token,retry_transient=retry_transient)
+        except TemporaryError:
+            raise RetryDelivery() from None
     if (len(parts)!=5 or not PROJECT.fullmatch(parts[1]) or not number(parts[2]) or not number(parts[3])
             or not 1<=len(parts[4].strip())<=120 or len(description.strip())>1500):
         return ["Формат: /create ПРОЕКТ ДОСКА КОЛОНКА НАЗВАНИЕ. Описание — со следующей строки."]
@@ -73,6 +80,8 @@ def handle_update(update, origin, lookup_session, db_path, bot_namespace, *, now
                 return [f"Карточка №{row[2]} создана."]
             if row and row[1]>clock:
                 db.rollback()
+                if retry_transient:
+                    raise RetryDelivery()
                 return ["Это обновление уже обрабатывается. Повтори доставку позже."]
             db.execute("""INSERT INTO deliveries(delivery,fingerprint,lease_until) VALUES(?,?,?)
                           ON CONFLICT(delivery) DO UPDATE SET lease_until=excluded.lease_until""",
@@ -86,10 +95,14 @@ def handle_update(update, origin, lookup_session, db_path, bot_namespace, *, now
                     raise CatalogError("Ответ не подтверждает создание карточки.")
             except CatalogError as err:
                 db.execute("UPDATE deliveries SET lease_until=0 WHERE delivery=? AND task_id IS NULL",(delivery,))
+                if retry_transient and isinstance(err,TemporaryError):
+                    raise RetryDelivery() from None
                 return [str(err)]
             db.execute("UPDATE deliveries SET task_id=?,lease_until=0 WHERE delivery=?",(task_id,delivery))
             return [f"Карточка №{task_id} создана."]
     except sqlite3.Error:
+        if retry_transient:
+            raise RetryDelivery() from None
         return ["Не удалось подтвердить состояние доставки. Не создавай новое сообщение: повтори исходное обновление."]
 
 

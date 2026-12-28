@@ -23,6 +23,10 @@ class CatalogError(Exception):
     pass
 
 
+class TemporaryError(CatalogError):
+    pass
+
+
 def endpoint(origin):
     p = urlsplit(origin)
     if p.username is not None or p.password is not None or not p.hostname or p.path not in ("", "/") or p.query or p.fragment:
@@ -51,6 +55,8 @@ def request_json(origin, token, suffix='', body=None, *, idempotency_key=None):
             data = json.loads(body)
     except HTTPError as e:
         e.close()
+        if e.code >= 500 or e.code == 429:
+            raise TemporaryError("Сервис временно недоступен.") from None
         if e.code == 401:
             raise CatalogError("Сессия недействительна. Войди в TaskCloud заново.") from None
         if e.code == 404:
@@ -61,7 +67,7 @@ def request_json(origin, token, suffix='', body=None, *, idempotency_key=None):
             raise CatalogError("Нет доступа к запрошенному действию.") from None
         raise CatalogError("Не удалось прочитать каталог.") from None
     except (OSError, URLError, ValueError) as e:
-        raise CatalogError("Не удалось подтвердить результат. Проверь карточку перед повтором." if body is not None else "Сервис каталога недоступен.") from None
+        raise TemporaryError("Не удалось подтвердить результат. Проверь карточку перед повтором." if body is not None else "Сервис каталога недоступен.") from None
     return data
 
 
@@ -97,7 +103,7 @@ def number(value, minimum=0):
     return bool(re.fullmatch(r"(?:0|[1-9][0-9]{0,8})", value)) and int(value) >= minimum
 
 
-def task_command(words, origin, token):
+def task_command(words, origin, token, *, retry_transient=False):
     cmd = words[0]
     expected = {"/tasks": 3, "/task": 4, "/move": 5}[cmd]
     if (len(words) != expected or not PROJECT.fullmatch(words[1]) or not number(words[2])
@@ -152,16 +158,18 @@ def task_command(words, origin, token):
                         lines.append("не указано")
         return pages(lines) if lines else ["На доске пока нет активных карточек."]
     except CatalogError as e:
+        if retry_transient and isinstance(e,TemporaryError):
+            raise
         return [str(e)]
     except (ValueError, TypeError):
         return ["Некорректный ответ сервиса задач."]
 
 
-def handle(text, origin, token):
+def handle(text, origin, token, *, retry_transient=False):
     """Return plain-text messages. Never pass a token in text or parse_mode."""
     words = text.split()
     if words and words[0] in ("/tasks", "/task", "/move"):
-        return task_command(words, origin, token)
+        return task_command(words, origin, token,retry_transient=retry_transient)
     if words in (["/start"], ["/help"]):
         return ["TaskCloud\n/projects — доступные проекты\n/boards ID — доски выбранного проекта\n/tasks ПРОЕКТ ДОСКА — карточки\n/task ПРОЕКТ ДОСКА КАРТОЧКА — подробности\n/move ПРОЕКТ ДОСКА КАРТОЧКА КОЛОНКА — перенос"]
     if words != ["/projects"] and not (len(words) == 2 and words[0] == "/boards" and PROJECT.fullmatch(words[1])):
@@ -169,6 +177,8 @@ def handle(text, origin, token):
     try:
         projects = read_projects(origin, token)
     except CatalogError as e:
+        if retry_transient and isinstance(e,TemporaryError):
+            raise
         return [str(e)]
     if words == ["/projects"]:
         if not projects:
