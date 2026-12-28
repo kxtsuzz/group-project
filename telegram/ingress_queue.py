@@ -34,6 +34,12 @@ class Queue:
                 lease TEXT NOT NULL DEFAULT '', until REAL NOT NULL DEFAULT 0,
                 attempts INTEGER NOT NULL DEFAULT 0, payload TEXT, fingerprint TEXT NOT NULL, UNIQUE(ns,uid))""")
             db.execute("CREATE INDEX IF NOT EXISTS incoming_actor ON incoming(ns,actor,seq)")
+            db.execute("""CREATE TABLE IF NOT EXISTS menus(
+                ns TEXT, actor INTEGER, subject TEXT, expires REAL, choices TEXT,
+                PRIMARY KEY(ns,actor))""")
+
+    def enqueue_button(self, uid, actor, data):
+        return self._enqueue(uid, actor, json.dumps({"op":"/button","button":data}))
     def open(self):
         db=sqlite3.connect(self.path,timeout=8,isolation_level=None)
         db.execute("PRAGMA synchronous=FULL")
@@ -57,6 +63,8 @@ class Queue:
         cmd=words[0]
         needed={"/start":0,"/help":0,"/projects":0,"/boards":1,"/tasks":2,"/task":3,"/move":4,"/create":4}
         needed.update({"/login":0,"/logout":0,"/status":0})
+        if len(words)==1 and cmd in ("/boards","/tasks","/task","/move","/create"):
+            needed[cmd]=0
         if cmd not in needed or len(words)!=needed[cmd]+1 or (desc and cmd!="/create"):
             raise ValueError("unsupported command")
         fields={"op":cmd}
@@ -69,10 +77,10 @@ class Queue:
         if len(words)>3:
             if not number(words[3],0 if cmd=="/create" else 1): raise ValueError("invalid column or task")
             fields["column" if cmd=="/create" else "task"]=words[3]
-        if cmd=="/move":
+        if cmd=="/move" and len(words)>1:
             if not number(words[4]): raise ValueError("invalid target")
             fields["column"]=words[4]
-        if cmd=="/create":
+        if cmd=="/create" and len(words)>1:
             title=words[4].strip()
             if not 1<=len(title)<=120 or len(desc.strip())>1500: raise ValueError("invalid task")
             fields.update(title=title,description=desc.strip())
@@ -86,7 +94,7 @@ class Queue:
         parts=[p["op"]]+[p[k] for k in ("project","board","task","column","title") if k in p]
         text=" ".join(parts)
         if p.get("description"): text+="\n"+p["description"]
-        return {"update_id":j.update_id,"message":{"chat":{"type":"private","id":j.actor},"from":{"id":j.actor},"text":text}}
+        return {"update_id":j.update_id,"button":p.get("button"),"message":{"chat":{"type":"private","id":j.actor},"from":{"id":j.actor},"text":text}}
 
     def enqueue(self,update_id,actor):
         return self._enqueue(update_id,actor,None)

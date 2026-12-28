@@ -10,6 +10,7 @@ from device_login import Login
 from ingress_queue import Queue
 from transport import Telegram, TransportError
 from update_adapter import handle_update
+from menu import clear, choice, navigate, render
 
 HELP = """TaskCloud · личный кабинет
 
@@ -17,41 +18,54 @@ HELP = """TaskCloud · личный кабинет
 /status — проверить подключение
 /logout — отвязать аккаунт от Telegram
 
-/projects — мои проекты
-/boards ПРОЕКТ — доски
-/tasks ПРОЕКТ ДОСКА — задачи
-/task ПРОЕКТ ДОСКА ЗАДАЧА — карточка
-/create ПРОЕКТ ДОСКА КОЛОНКА НАЗВАНИЕ — создать
-/move ПРОЕКТ ДОСКА ЗАДАЧА КОЛОНКА — перенести"""
+/projects — выбрать проект, доску и задачу
+/boards, /tasks, /task — открыть меню выбора
+/create — создать задачу
+/move — перенести задачу"""
 
 
 def reply(job, event, login, queue):
     text = event["message"]["text"].strip()
     actor = job.actor
-    if text in ("/start", "/help"):
-        return [HELP]
     if text == "/logout":
+        clear(queue, actor)
         login.save(actor, {})
         return ["Привязка этого чата удалена. Другие устройства остались в системе."]
     if text == "/login":
         if login.session(actor):
             return ["Аккаунт уже привязан. Для смены аккаунта сначала нажми /logout."]
         return [login.begin(actor)]
-    if not login.session(actor):
-        return ["Привяжи аккаунт TaskCloud командой /login."]
-    if text == "/status":
-        return ["Аккаунт TaskCloud подключён. Проекты — /projects"]
+    session = login.session(actor)
+    subject = session.get("resource_subject", "")
+    if event.get("button"):
+        action = choice(queue, actor, subject, event["button"])
+        if not action:
+            return ["Это меню устарело. Открой /projects или /start."]
+        if action == ["login"] and not session:
+            clear(queue, actor)
+            return [login.begin(actor)]
+        if session:
+            return navigate(queue, actor, session, login.origin, action)
+    if not session:
+        hint = HELP if text in ("/start", "/help") else "Для доступа к доскам привяжи аккаунт TaskCloud."
+        return render(queue, actor, "", hint, [[("Привязать аккаунт", ["login"])]])
+    if text in ("/start", "/help", "/status"):
+        hint = "Аккаунт TaskCloud подключён." if text == "/status" else HELP
+        return render(queue, actor, subject, hint, [[("Мои проекты", ["projects", 0])]])
+    if text in ("/projects", "/boards", "/tasks", "/task", "/create", "/move"):
+        return navigate(queue, actor, session, login.origin, ["projects", 0])
     return handle_update(event, login.origin, login.session, queue.path, queue.namespace)
 
 
 def send(bot, actor, messages):
     for text in messages:
+        args = text if isinstance(text, tuple) else (text,)
         try:
-            bot.send(actor, text)
+            bot.send(actor, *args)
         except TransportError as exc:
             if exc.status == 429:
                 time.sleep(exc.delay)
-                bot.send(actor, text)
+                bot.send(actor, *args)
             else:
                 raise
 
@@ -63,7 +77,9 @@ def work(bot, queue, login):
                 try:
                     notice = login.poll(actor)
                     if notice:
-                        send(bot, actor, [notice])
+                        state = login.load(actor)
+                        action = ("Мои проекты", ["projects", 0]) if state else ("Новый код", ["login"])
+                        send(bot, actor, render(queue, actor, state.get("resource_subject", ""), notice, [[action]]))
                 except Exception as exc:
                     print("Device poll:", type(exc).__name__, flush=True)
                     time.sleep(2)

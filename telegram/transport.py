@@ -43,18 +43,24 @@ class Telegram:
         except (OSError, ValueError, KeyError) as exc:
             raise TransportError("network") from None
 
-    def send(self, actor, text):
+    def send(self, actor, text, rows=None):
+        extra = {"reply_markup": {"inline_keyboard": rows}} if rows else {}
         self.call("sendMessage", chat_id=actor, text=text,
-                  link_preview_options={"is_disabled": True}, protect_content=True)
+                  link_preview_options={"is_disabled": True}, protect_content=True, **extra)
 
     def poll(self, queue):
         offset = 0
         while True:
             try:
                 for event in self.call("getUpdates", offset=offset, timeout=22,
-                                       allowed_updates=["message"], limit=30):
+                                       allowed_updates=["message", "callback_query"], limit=30):
                     accept(queue, event)
                     offset = event["update_id"] + 1
+                    if "callback_query" in event:
+                        try:
+                            self.call("answerCallbackQuery", callback_query_id=event["callback_query"]["id"])
+                        except TransportError:
+                            pass
             except TransportError as exc:
                 if exc.status in (401, 409):
                     raise
@@ -62,6 +68,16 @@ class Telegram:
 
 
 def accept(queue, event):
+    if "callback_query" in event:
+        cb = event["callback_query"]
+        chat = (cb.get("message") or {}).get("chat") or {}
+        sender = cb.get("from") or {}
+        data = cb.get("data") or ""
+        if (chat.get("type") == "private" and type(sender.get("id")) is int
+                and sender["id"] > 0 and sender["id"] == chat.get("id")
+                and not sender.get("is_bot") and re.fullmatch(r"nav:[A-Za-z0-9_-]{16}", data)):
+            queue.enqueue_button(event["update_id"], sender["id"], data)
+        return
     msg = event.get("message") or {}
     sender, chat = msg.get("from") or {}, msg.get("chat") or {}
     actor = sender.get("id")
