@@ -41,6 +41,7 @@ var page = templates("board.html", template.FuncMap{
 })
 
 type Board struct {
+	archived    bool
 	description string
 	columns     []string
 	name        string
@@ -77,7 +78,7 @@ func (s *Workspace) create(w http.ResponseWriter, r *http.Request) {
 	defer s.mu.Unlock()
 	names := s.names()
 	for i, n := range names {
-		if strings.EqualFold(name, n) {
+		if !s.boards[i].archived && strings.EqualFold(name, n) {
 			http.Redirect(w, r, "/projects/"+strconv.Itoa(i), 303)
 			return
 		}
@@ -340,6 +341,13 @@ func loadWorkspace(dir, account string) (*Workspace, error) {
 	}
 	for i, name := range names {
 		b := s.newBoard(name, i)
+		if err := b.loadArchive(); err != nil {
+			return nil, err
+		}
+		if b.archived {
+			s.boards = append(s.boards, b)
+			continue
+		}
 		if err := b.loadDescription(); err != nil {
 			return nil, err
 		}
@@ -373,8 +381,10 @@ func loadWorkspace(dir, account string) (*Workspace, error) {
 
 func main() {
 	a := newAuth()
-	http.Handle("GET /{$}", http.RedirectHandler("/projects/0", 302))
+	http.Handle("GET /{$}", http.RedirectHandler("/projects", 302))
 	http.HandleFunc("GET /projects/{project}", a.board)
+	http.HandleFunc("GET /projects", a.projectHome)
+	http.HandleFunc("POST /projects/{project}/archive", a.board)
 	http.HandleFunc("POST /projects", a.board)
 	http.HandleFunc("POST /projects/{project}/columns", a.board)
 	http.HandleFunc("POST /projects/{project}/description", a.board)

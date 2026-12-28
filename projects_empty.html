@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="{{.Language}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{.T "Нет доступных проектов"}} · TaskCloud</title>
+<link rel="stylesheet" href="/board.css?v=11">
+</head>
+<body>
+<header>
+<strong>
+<i>
+</i> TaskCloud</strong>{{template "profile" .}}</header>
+<main class="empty-projects">
+<h1>{{.T "Нет доступных проектов"}}</h1>
+<form action="/projects" method="post">
+<h2>{{.T "Новый проект"}}</h2>
+<label>{{.T "Название проекта"}}<input required maxlength="70" pattern=".*\S.*" name="name">
+</label>
+<label>{{.T "Описание проекта"}}<textarea name="description" rows="3" aria-describedby="limit">
+</textarea>
+</label>
+<small id="limit">{{.T "Необязательно, до 1000 символов"}}</small>
+<br>
+<button type="submit">{{.T "Создать"}}</button>
+</form>
+</main>
+</body>
+</html>

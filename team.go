@@ -72,19 +72,14 @@ func (a *auth) resolve(s *Workspace, key string) (*Workspace, int, team) {
 			if t.Members[uid].Role == "" || t.Members[who].Role != owner {
 				return nil, 0, team{}
 			}
-			target = a.spaces[who]
+			target = a.teamOwner(who, t)
 			if target == nil {
-				var err error
-				target, err = loadWorkspace("data/users/"+who+"/", t.Members[who].Name)
-				if err != nil {
-					return nil, 0, team{}
-				}
-				a.spaces[who] = target
+				return nil, 0, team{}
 			}
 		}
 	}
 	i, err := strconv.Atoi(raw)
-	if err != nil || i < 0 || i >= len(target.boards) || target.key(i) != key {
+	if err != nil || i < 0 || i >= len(target.boards) || target.key(i) != key || target.boards[i].archived {
 		return nil, 0, team{}
 	}
 	if t.Members == nil {
@@ -96,11 +91,16 @@ func (a *auth) resolve(s *Workspace, key string) (*Workspace, int, team) {
 func (a *auth) projects(s *Workspace) map[string]string {
 	result := map[string]string{}
 	for i, b := range s.boards {
-		result[s.key(i)] = b.name
+		if !b.archived {
+			result[s.key(i)] = b.name
+		}
 	}
 	for key, t := range a.teams {
 		m := t.Members[s.user()]
 		if m.Role != "" && m.Role != owner {
+			if x, _, _ := a.resolve(s, key); x == nil {
+				continue
+			}
 			result[key] = t.Name + " · " + s.ui().T("общий")
 		}
 	}
@@ -235,6 +235,17 @@ func (a *auth) join(w http.ResponseWriter, r *http.Request) {
 	for key, t := range a.teams {
 		v, ok := t.Links[hash]
 		if !ok || !time.Now().Before(v.Expires) || !canAssign(t.Members[v.Issuer].Role, v.Role) {
+			continue
+		}
+		who, _, ok := strings.Cut(key, "-")
+		if !ok {
+			continue
+		}
+		ws := a.teamOwner(who, t)
+		if ws == nil {
+			continue
+		}
+		if x, _, _ := a.resolve(ws, key); x != ws {
 			continue
 		}
 		if s == nil {

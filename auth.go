@@ -131,13 +131,25 @@ func (a *auth) board(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	key := r.PathValue("project")
-	if i, err := strconv.Atoi(key); space.account != "" && err == nil && i >= 0 && i < len(space.boards) && r.Method == "GET" {
+	if i, err := strconv.Atoi(key); space.account != "" && err == nil && i >= 0 && i < len(space.boards) && !space.boards[i].archived && r.Method == "GET" {
 		http.Redirect(w, r, "/projects/"+space.key(i), 302)
 		return
 	}
 	target, i, t := a.resolve(space, key)
 	if target == nil {
 		uiError(w, r, "Нет доступа к проекту", 403)
+		return
+	}
+	if strings.HasSuffix(r.URL.Path, "/archive") {
+		if r.Method != "POST" || target != space || t.Members[space.user()].Role != owner {
+			uiError(w, r, "Недостаточно прав", 403)
+			return
+		}
+		target.mu.Lock()
+		defer target.mu.Unlock()
+		if target.boards[i].archiveProject(w, r) {
+			http.Redirect(w, r, "/projects", 303)
+		}
 		return
 	}
 	if strings.HasSuffix(r.URL.Path, "/team") {
@@ -247,7 +259,7 @@ func (a *auth) callback(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	http.Redirect(w, r, "/projects/0", 303)
+	http.Redirect(w, r, "/projects", 303)
 }
 
 func profile(ctx context.Context, provider, token string) (string, string, bool) {
