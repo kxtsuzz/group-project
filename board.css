@@ -146,3 +146,5 @@ footer {flex-wrap:wrap}
 .column-archive-link{display:inline-block;margin:0 1rem 1rem 0}#column-archive-confirm{width:min(390px,calc(100% - 24px));box-sizing:border-box;overflow-wrap:anywhere}
 
 .card-meta{margin:.5rem 0;color:#555c75;font-size:.8rem}.card-meta div{display:flex;align-items:baseline;gap:.4rem;flex-wrap:wrap}.card-meta dt{font-weight:600}.card-meta dd{margin:0;overflow-wrap:anywhere}.task .card-meta time{display:inline;padding:0;background:none;color:inherit;font:inherit}
+
+.column-cards{padding-inline-start:1.8rem;margin:0}.column-cards>li::marker{font-size:.82rem;font-weight:600;color:#555c75}.column-cards>li{min-width:0}

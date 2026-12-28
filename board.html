@@ -32,7 +32,7 @@
 {{$name := index $.Columns $i}}
 <article id="column-{{$i}}"><h2><b data-name="{{$name}}">{{$.UI.Column $i $name}}</b> <span>{{len (index $.Groups $i)}}</span>
 {{if $.Rights.Manage}}<button type="button" class="add rename" aria-label="{{$.UI.T "Переименовать колонку"}} {{$name}}" title="{{$.UI.T "Переименовать"}}" onclick="openColumn({{$i}})">✎</button>{{end}}</h2>
-{{range index $.Groups $i}}
+{{with index $.Groups $i}}<ol class="column-cards" aria-label="{{if eq $.UI.Language "en"}}Card order{{else}}Порядок карточек{{end}}: {{$.UI.Column $i $name}}">{{range .}}<li>
 <div class="task" id="task-{{.ID}}">
 <div class="task-head"><small>№ {{.ID}}</small>
 {{if $.Rights.Edit}}<button type="button" class="add edit" aria-label="{{$.UI.T "Изменить задачу"}} № {{.ID}}" onclick="openTask({{$i}}, {{.}})">✎ {{$.UI.T "Изменить"}}</button>{{end}}</div>
@@ -55,7 +55,7 @@
 {{if $.Rights.Edit}}<form action="{{$.BoardBase}}/tasks/{{.ID}}/move" method="post">
 <select name="column" aria-label="{{$.UI.T "Колонка задачи"}} {{.Title}}" onchange="this.form.requestSubmit()">
 {{range $j := $.Order}}<option value="{{$j}}" {{if eq $i $j}}selected{{end}}>{{$.UI.Column $j (index $.Columns $j)}}</option>{{end}}
-</select></form>{{end}}</div>
+</select></form>{{end}}</div></li>{{end}}</ol>
 {{else}}<div class="empty">{{if eq $i $.Done}}{{$.UI.T "Здесь будут завершённые задачи"}}{{else}}{{$.UI.T "Пока нет задач"}}{{end}}</div>{{end}}
 {{if $.Rights.Edit}}<button class="add" onclick="openTask({{$i}})">＋ {{$.UI.T "Добавить задачу"}}</button>{{end}}
 </article>{{end}}
