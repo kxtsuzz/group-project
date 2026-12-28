@@ -70,6 +70,9 @@ func TestResourceMutationMatchesWebBoard(t *testing.T) {
 	b.tasks[0].Files = files
 	created := *a.tasks[0].CreatedAt
 	edited := "Renamed"
+	if _, err := writeTaskThroughBoard(ctx, a, actor, people, "1", "edit", resourceapi.TaskInput{Title: &edited, ExpectedUpdate: `"initial"`}); err != (resourceapi.Fault{Status: 412, Code: "task_changed"}) || a.tasks[0].Title != title {
+		t.Fatal("stale edit accepted", err)
+	}
 	if _, e := writeTaskThroughBoard(ctx, a, actor, people, "1", "edit", resourceapi.TaskInput{Title: &edited}); e != nil {
 		t.Fatal(e)
 	}

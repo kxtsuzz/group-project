@@ -67,6 +67,9 @@ func writeTaskThroughBoard(ctx context.Context, b *Board, actor profileUI, peopl
 		}
 		n = num
 		old := b.tasks[n-1]
+		if v.ExpectedUpdate != "" && v.ExpectedUpdate != resourceapi.TaskVersion(old.UpdatedAt) {
+			return 0, resourceapi.Fault{Status: 412, Code: "task_changed"}
+		}
 		path += "/" + task + "/" + op
 		if op == "move" {
 			if v.Column == nil || v.Title != nil || v.Description != nil || v.Due != nil || v.Labels != nil || v.Assignees != nil {

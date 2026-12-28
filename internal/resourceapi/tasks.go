@@ -26,6 +26,7 @@ func sendFault(w http.ResponseWriter, status int, code string) {
 }
 
 type TaskInput struct {
+	ExpectedUpdate          string `json:"-"`
 	IdempotencyKey          string `json:"-"`
 	Title, Description, Due *string
 	Column                  *int
@@ -52,11 +53,25 @@ type TaskRecord struct {
 	Files       []FileRecord `json:"files"`
 }
 type TaskRead func(context.Context, string, string, string, string, string) ([]TaskRecord, error)
+
+func TaskVersion(t *time.Time) string {
+	if t == nil {
+		return `"initial"`
+	}
+	return strconv.Quote(t.Format(time.RFC3339Nano))
+}
+
 type TaskWrite func(context.Context, string, string, string, string, string, string, TaskInput) (TaskRecord, error)
 
 func parseTask(r *http.Request, w http.ResponseWriter, op string) (TaskInput, error) {
 	var in TaskInput
 	bad := Fault{400, "invalid_request"}
+	if v := r.Header.Values("If-Match"); len(v) > 0 {
+		if op != "edit" || len(v) != 1 || len(v[0]) < 3 || v[0][0] != '"' || v[0][len(v[0])-1] != '"' {
+			return in, bad
+		}
+		in.ExpectedUpdate = v[0]
+	}
 	if vs := r.Header.Values("Idempotency-Key"); len(vs) > 0 {
 		if op != "create" || len(vs) != 1 || len(vs[0]) == 0 || len(vs[0]) > 128 {
 			return in, bad
@@ -190,6 +205,7 @@ func NewTasks(issuer string, keys Keys, users Users, read TaskRead, write TaskWr
 						sendFault(w, 404, "not_found")
 						return
 					}
+					w.Header().Set("ETag", TaskVersion(rows[0].UpdatedAt))
 					_ = json.NewEncoder(w).Encode(rows[0])
 					return
 				}

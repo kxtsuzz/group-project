@@ -23,11 +23,12 @@ type Board struct {
 	Name    string   `json:"name"`
 }
 type Project struct {
-	ID          string  `json:"id"`
-	Name        string  `json:"name"`
-	Description string  `json:"description"`
-	Role        string  `json:"role"`
-	Boards      []Board `json:"boards"`
+	People      map[string]string `json:"people,omitempty"`
+	ID          string            `json:"id"`
+	Name        string            `json:"name"`
+	Description string            `json:"description"`
+	Role        string            `json:"role"`
+	Boards      []Board           `json:"boards"`
 }
 type Keys interface {
 	PublicKeys(context.Context) ([]authkeys.PublicKey, error)

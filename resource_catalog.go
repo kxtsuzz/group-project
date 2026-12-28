@@ -54,6 +54,14 @@ func (a *auth) resourceProjects(ctx context.Context, provider, id string) ([]res
 		target.mu.Lock()
 		b := target.boards[i]
 		p := resourceapi.Project{ID: key, Name: b.name, Description: b.description, Role: role, Boards: []resourceapi.Board{catalogBoard(b, 0, primaryName)}}
+		if permissions(role).Edit {
+			p.People = map[string]string{}
+			for memberID, m := range t.Members {
+				if memberID != "" && permissions(m.Role).Edit && m.Name != "" {
+					p.People[memberID] = m.Name
+				}
+			}
+		}
 		for j, v := range b.children {
 			p.Boards = append(p.Boards, catalogBoard(v, j+1, v.name))
 		}
