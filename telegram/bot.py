@@ -10,6 +10,7 @@ from ingress_queue import Queue
 from transport import Telegram, TransportError
 from update_adapter import handle_update
 from menu import clear, choice, navigate, render
+from notifications import Assignments, notice_choice
 
 HELP = """TaskCloud · личный кабинет
 
@@ -39,6 +40,8 @@ def reply(job, event, login, queue):
     subject = session.get("resource_subject", "")
     if event.get("button"):
         action = choice(queue, actor, subject, event["button"])
+        if not action and session and isinstance(login, Login):
+            action = notice_choice(login, actor, subject, event["button"])
         if not action:
             return ["Это меню устарело. Открой /projects или /start."]
         if action == ["login"] and not session:
@@ -82,6 +85,7 @@ def send(bot, actor, messages):
 
 
 def work(bot, queue, login):
+    notices = Assignments(login, bot)
     while True:
         try:
             for actor in login.due():
@@ -96,6 +100,7 @@ def work(bot, queue, login):
                     time.sleep(2)
             job = queue.claim()
             if job is None:
+                notices.tick()
                 time.sleep(0.5)
                 continue
             event = queue.event(job)

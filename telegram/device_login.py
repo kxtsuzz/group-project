@@ -104,7 +104,8 @@ class Login:
         if (not claims["sub"] or claims["client_id"] != self.client or claims["scope"] != "core:read:write"
                 or subject is not None and claims["sub"] != subject):
             raise Rejected("invalid_token")
-        state = {"access_token": token, "refresh": data["refresh_token"],
+        linked_at = self.load(actor).get("linked_at", 0) if subject else int(self.now()*1000)
+        state = {"access_token": token, "refresh": data["refresh_token"], "linked_at":linked_at,
                  "resource_subject": claims["sub"], "expires": claims["exp"]}
         self.save(actor, state)
         return state
