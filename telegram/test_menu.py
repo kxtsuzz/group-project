@@ -119,3 +119,37 @@ class MenuTest(unittest.TestCase):
         self.assertEqual(self.click("Привязать аккаунт"),"code")
         self.assertEqual(self.submit("/login"),"code")
         self.assertIn("привяжи",self.submit("/status")[0])
+
+    def test_patch(self):
+        card={"id":1,"title":"Old","due":"2026-01-01","updated_at":"v1"}
+        self.project["people"]={"u":"Катя"}
+        with patch("editing.request_json",return_value=card) as api:
+            self.select_board("/edit")
+            self.click("Задача 1")
+            self.click("Название")
+            self.submit("Новое")
+            self.assertEqual(json.loads(api.call_args.args[3]),{"title":"Новое"})
+            self.assertEqual(api.call_args.kwargs["version"],"v1")
+            self.click("Изменить ещё")
+            self.click("Срок")
+            self.assertIn("дату",self.submit("31.02.2027")[0])
+            self.submit("17.05.2027")
+            self.assertEqual(json.loads(api.call_args.args[3]),{"due":"2027-05-17"})
+            self.click("Изменить ещё")
+            self.click("Исполнители")
+            self.click("Катя")
+            self.assertEqual(json.loads(api.call_args_list[-2].args[3]),{"assignees":["u"]})
+            self.click("К полям")
+            self.click("Метки")
+            self.click("Срочно")
+            self.assertEqual(json.loads(api.call_args_list[-2].args[3]),{"labels":["urgent"]})
+            self.click("К полям")
+            self.click("Описание")
+            card["updated_at"]="v2"
+            self.assertIn("уже изменили",self.submit("Правка")[0])
+            self.assertEqual(len(api.call_args.args),3)
+
+    def test_viewer_cannot_edit(self):
+        self.project["role"]="Наблюдатель"
+        self.select_board("/edit")
+        self.assertIn("Нет прав",self.click("Задача 1")[0])

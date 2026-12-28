@@ -40,13 +40,16 @@ def endpoint(origin):
     return origin.rstrip("/") + "/api/v1/projects"
 
 
-def request_json(origin, token, suffix='', body=None, *, idempotency_key=None):
+def request_json(origin, token, suffix='', body=None, *, idempotency_key=None, version=None):
     url = endpoint(origin) + suffix
     if not token or not token.isascii() or not token.isprintable() or any(c.isspace() for c in token):
         raise CatalogError("Нужен вход в TaskCloud.")
     req = Request(url, data=body, headers={"Authorization": "Bearer " + token, "Accept": "application/json", "Content-Type": "application/json"})
     if idempotency_key is not None:
         req.add_header("Idempotency-Key", idempotency_key)
+    if version is not None:
+        req.method = "PATCH"
+        req.add_header("If-Match", json.dumps(version))
     try:
         with build_opener(ProxyHandler({}), NoRedirect()).open(req, timeout=8) as response:
             body = response.read(MAX_BODY + 1)
@@ -61,6 +64,8 @@ def request_json(origin, token, suffix='', body=None, *, idempotency_key=None):
             raise CatalogError("Сессия недействительна. Войди в TaskCloud заново.") from None
         if e.code == 404:
             raise CatalogError("Карточка или доска не найдена среди доступных.") from None
+        if e.code == 412:
+            raise CatalogError("Карточку уже изменили. Открой её заново и проверь данные.") from None
         if e.code in (400, 409, 422):
             raise CatalogError("Операция отклонена. Проверь номера доски, карточки и колонки.") from None
         if e.code == 403:

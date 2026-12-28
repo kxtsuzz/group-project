@@ -4,6 +4,7 @@ import secrets
 from contextlib import closing
 
 from catalog_adapter import CatalogError, label, read_projects, request_json, task_command
+from editing import edit_card
 
 SIZE = 7
 
@@ -53,10 +54,10 @@ def listing(title, items, path, page, back=None):
     return title, rows
 
 
-def navigate(queue, actor, session, origin, action):
+def navigate(queue, actor, session, origin, action, draft_text=None):
     subject, token = session["resource_subject"], session["access_token"]
-    def show(text, rows):
-        return render(queue, actor, subject, text, rows)
+    def show(text, rows, draft=None):
+        return render(queue, actor, subject, text, rows, draft=draft)
     home = ("Все проекты", ["projects", 0])
     try:
         projects = read_projects(origin, token)
@@ -89,8 +90,12 @@ def navigate(queue, actor, session, origin, action):
             op, args = "new", [pid,bid,0]
         if intent=="move" and op=="task":
             op, args = "move", args+[0]
-        if op in ("new","move","write","commit") and not editable:
+        if intent=="edit" and op=="task":
+            op="edit"
+        if op in ("new","move","write","commit","edit","field","save","toggle") and not editable:
             return show("Нет прав на изменение задач.", [[("К задачам", board_path+[0])]])
+        if op in ("edit","field","save","toggle"):
+            return edit_card(origin,token,op,args,project.get("people",{}),show,listing,draft_text)
         if op == "new":
             items = [(name, ["write", pid, bid, col]) for col,name in columns.items()]
             return show(*listing("Новая задача · Выбери колонку", items, ["new",pid,bid], args[2],
@@ -131,6 +136,7 @@ def navigate(queue, actor, session, origin, action):
             rows = [[("‹ К задачам", board_path+[args[3]]), home]]
             if editable and parts[0].startswith("№"):
                 rows.insert(0,[("Перенести",["move",pid,bid,args[2],args[3],0])])
+                rows[0].insert(0,("Изменить",["edit",pid,bid,args[2],args[3]]))
             for col,name in columns.items():
                 parts[0]=parts[0].replace(f"\nКолонка: {col}\n",f"\nКолонка: {name}\n",1)
             return parts[:-1] + show(parts[-1], rows)

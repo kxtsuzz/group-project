@@ -20,6 +20,7 @@ HELP = """TaskCloud · личный кабинет
 /projects — выбрать проект, доску и задачу
 /boards, /tasks, /task — открыть меню выбора
 /create — создать задачу
+/edit — изменить карточку
 /move — перенести задачу"""
 
 
@@ -54,15 +55,15 @@ def reply(job, event, login, queue):
                 return render(queue,actor,subject,result[0],[[("К задачам",["tasks",pid,bid,0])]])
             if action[0]=="commit" and not queue.mark(job,"manual"):
                 return []
-            return navigate(queue, actor, session, login.origin, action)
+            return navigate(queue, actor, session, login.origin, action, event.get("draft_text"))
     if not session:
         hint = HELP if text in ("/start", "/help") else "Для доступа к доскам привяжи аккаунт TaskCloud."
         return render(queue, actor, "", hint, [[("Привязать аккаунт", ["login"])]])
     if text in ("/start", "/help", "/status"):
         hint = "Аккаунт TaskCloud подключён." if text == "/status" else HELP
         return render(queue, actor, subject, hint, [[("Мои проекты", ["projects", 0])]])
-    if text in ("/projects", "/boards", "/tasks", "/task", "/create", "/move"):
-        mode = "projects:"+text[1:] if text in ("/create","/move") else "projects"
+    if text in ("/projects", "/boards", "/tasks", "/task", "/create", "/move", "/edit"):
+        mode = "projects:"+text[1:] if text in ("/create","/move","/edit") else "projects"
         return navigate(queue, actor, session, login.origin, [mode, 0])
     return handle_update(event, login.origin, login.session, queue.path, queue.namespace)
 
