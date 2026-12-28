@@ -109,7 +109,8 @@ func cookie(w http.ResponseWriter, name, value string, seconds int) {
 	http.SetCookie(w, &http.Cookie{Name: name, Value: value, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: seconds})
 }
 func (a *auth) board(w http.ResponseWriter, r *http.Request) {
-	if r.Method == "POST" && !strings.HasSuffix(r.Pattern, "/archive") && !strings.HasSuffix(r.Pattern, "/restore") && strings.HasPrefix(strings.ToLower(r.Header.Get("Content-Type")), "multipart/form-data") {
+	isOrder := strings.HasSuffix(r.Pattern, "/columns/order")
+	if r.Method == "POST" && !isOrder && !strings.HasSuffix(r.Pattern, "/archive") && !strings.HasSuffix(r.Pattern, "/restore") && strings.HasPrefix(strings.ToLower(r.Header.Get("Content-Type")), "multipart/form-data") {
 		if !parseUpload(w, r) {
 			return
 		}
@@ -156,8 +157,12 @@ func (a *auth) board(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rights := permissions(t.Members[space.user()].Role)
-	if r.Method == "POST" && (!rights.Edit || (strings.HasSuffix(r.URL.Path, "/columns") || r.Pattern == "POST /projects/{project}/boards") && !rights.Manage) {
+	if r.Method == "POST" && (!rights.Edit || (isOrder || strings.HasSuffix(r.URL.Path, "/columns") || r.Pattern == "POST /projects/{project}/boards") && !rights.Manage) {
 		uiError(w, r, "Недостаточно прав для изменения проекта", 403)
+		return
+	}
+	if isOrder && strings.ToLower(strings.TrimSpace(strings.SplitN(r.Header.Get("Content-Type"), ";", 2)[0])) != "application/x-www-form-urlencoded" {
+		http.Error(w, "Expected URL-encoded form", http.StatusUnsupportedMediaType)
 		return
 	}
 	people := map[string]string{}

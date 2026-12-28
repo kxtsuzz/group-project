@@ -123,6 +123,9 @@ func (b *Board) loadContent() error {
 	} else if !os.IsNotExist(err) {
 		return err
 	}
+	if err := b.loadOrder(); err != nil {
+		return err
+	}
 	data, err := os.ReadFile(b.path)
 	if err == nil {
 		if err = json.Unmarshal(data, &b.tasks); err != nil {

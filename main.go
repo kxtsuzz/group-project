@@ -43,13 +43,14 @@ var page = templates("board.html", template.FuncMap{
 })
 
 type Board struct {
-	children    []*Board
-	archived    bool
-	description string
-	columns     []string
-	name        string
-	path        string
-	tasks       []Task
+	orderPreference []int
+	children        []*Board
+	archived        bool
+	description     string
+	columns         []string
+	name            string
+	path            string
+	tasks           []Task
 }
 
 type Workspace struct {
@@ -138,6 +139,14 @@ func (s *Workspace) handle(w http.ResponseWriter, r *http.Request, i int, ui pro
 			b.changeDescription(w, r)
 			return
 		}
+		if strings.HasSuffix(r.URL.Path, "/columns/order") {
+			if !rights.Manage {
+				uiError(w, r, "Недостаточно прав для изменения проекта", 403)
+				return
+			}
+			b.changeOrder(w, r)
+			return
+		}
 		if strings.HasSuffix(r.URL.Path, "/columns") {
 			b.changeColumn(w, r)
 			return
@@ -157,22 +166,14 @@ func (s *Workspace) handle(w http.ResponseWriter, r *http.Request, i int, ui pro
 	boardChoices := primary.choices(r, ui)
 	boardTitle := boardChoices[boardID].Name
 	columns := b.columns
+	order := b.effectiveOrder()
 	tasks := append([]Task(nil), b.tasks...)
 	s.mu.Unlock()
 	if strings.HasSuffix(r.URL.Path, "/tasks/archived") {
-		renderTaskArchive(w, r, ui, rights, boardTitle, primary.name, columns, tasks)
+		renderTaskArchive(w, r, ui, rights, boardTitle, primary.name, columns, tasks, order)
 		return
 	}
 	archiveCount := 0
-	order := make([]int, 0, len(columns))
-	for id, name := range columns {
-		if id != doneID && name != "" {
-			order = append(order, id)
-		}
-	}
-	if columns[doneID] != "" {
-		order = append(order, doneID)
-	}
 	groups := make([][]Task, len(columns))
 	total := 0
 	for _, task := range tasks {
@@ -205,7 +206,8 @@ func (s *Workspace) handle(w http.ResponseWriter, r *http.Request, i int, ui pro
 		BoardChoices   []boardChoice
 		BoardTitle     string
 		ArchiveCount   int
-	}{columns, groups, total, names, r.PathValue("project"), order, order[len(order)-1], ui, rights, people, description, choices, boardBaseFor(r), boardID, boardChoices, boardTitle, archiveCount}); err != nil {
+		OrderCSV       string
+	}{columns, groups, total, names, r.PathValue("project"), order, order[len(order)-1], ui, rights, people, description, choices, boardBaseFor(r), boardID, boardChoices, boardTitle, archiveCount, columnCSV(order)}); err != nil {
 		log.Print(err)
 	}
 }

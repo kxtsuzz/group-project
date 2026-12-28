@@ -22,10 +22,11 @@ type archiveColumn struct {
 	Name string
 }
 
-func renderTaskArchive(w http.ResponseWriter, r *http.Request, ui profileUI, rights access, title, project string, cols []string, tasks []Task) {
+func renderTaskArchive(w http.ResponseWriter, r *http.Request, ui profileUI, rights access, title, project string, cols []string, tasks []Task, order []int) {
 	var rows []archivedTaskRow
 	var choices []archiveColumn
-	for i, c := range cols {
+	for _, i := range order {
+		c := cols[i]
 		if c != "" {
 			choices = append(choices, archiveColumn{i, ui.Column(i, c)})
 		}
