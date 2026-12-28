@@ -276,6 +276,12 @@ func TestPostgresExchangeResourceVisibility(t *testing.T) {
 		read(404)
 	}
 
+	if sdk := os.Getenv("TASKCLOUD_E2E_OFFICIAL_SDK_PYTHON"); sdk != "" {
+		if !combined {
+			t.Fatal("official SDK test requires the combined fixture")
+		}
+		testOfficialMCP(t, ctx, srv, exe, sdk, adapterPath, p.AccessToken, c.ID, secret, me)
+	}
 	if python := os.Getenv("TASKCLOUD_TEST_PYTHON"); python != "" {
 		run := func(bearer, want string, args ...string) {
 			t.Helper()
