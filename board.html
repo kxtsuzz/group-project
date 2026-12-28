@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{index .Names .Current}} — TaskCloud</title>
-<link rel="stylesheet" href="/board.css?v=10">
+<link rel="stylesheet" href="/board.css?v=12">
 <header><strong><i></i> TaskCloud</strong>
 <nav aria-label="{{$.UI.T "Проекты"}}">
 <select aria-label="{{$.UI.T "Текущий проект"}}" onchange="location.assign(this.value)">
@@ -15,7 +15,10 @@
 </nav>
 {{template "profile" .UI}}</header>
 <main>
-<section><div><h1>{{$.UI.T "Доска задач"}}</h1><p>{{$.UI.T "Всего задач"}} — {{.Total}} · {{$.UI.T "Завершено"}} — {{len (index .Groups .Done)}}</p></div>
+<div class="board-picker"><label>{{$.UI.T "Доска проекта"}}<select onchange="location.assign(this.value)">
+{{range .BoardChoices}}<option value="{{.URL}}" {{if eq .ID $.BoardID}}selected{{end}}>{{if eq .ID 0}}{{$.UI.T "Основная доска"}}{{else}}{{.Name}}{{end}}</option>{{end}}
+</select></label>{{if .Rights.Manage}}<button class="add" type="button" onclick="const d=document.getElementById('new-board');d.querySelector('form').reset();d.querySelector('input').setCustomValidity('');d.showModal()">＋ {{$.UI.T "Новая доска"}}</button>{{end}}</div>
+<section><div><small>{{$.UI.T "Проект"}}: {{index .Names .Current}}</small><h1>{{if eq .BoardID 0}}{{$.UI.T "Основная доска"}}{{else}}{{.BoardTitle}}{{end}}</h1><p>{{$.UI.T "Всего задач"}} — {{.Total}} · {{$.UI.T "Завершено"}} — {{len (index .Groups .Done)}}</p></div>
 <div>{{if .UI.Account}}<small>{{$.UI.T .Rights.Role}}</small>{{end}}
 {{if .Rights.Manage}}<button class="add" onclick="openColumn()">＋ {{$.UI.T "Колонка"}}</button>{{end}}
 {{if .Rights.Edit}}<button onclick="openTask({{index .Order 0}})">＋ {{$.UI.T "Новая задача"}}</button>{{end}}</div></section>
@@ -37,13 +40,13 @@
 {{if .Description}}<p>{{.Description}}</p>{{end}}
 {{if .Files}}{{$taskID:=.ID}}
 <div class="files" aria-label="{{$.UI.T "Вложения"}}">
-{{range .Files}}<a download href="/projects/{{$.Current}}/tasks/{{$taskID}}/files/{{.ID}}" title="{{$.UI.T "Скачать"}} · {{.Name}}">
+{{range .Files}}<a download href="{{$.BoardBase}}/tasks/{{$taskID}}/files/{{.ID}}" title="{{$.UI.T "Скачать"}} · {{.Name}}">
 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
 <b>{{.Name}}</b><small>{{.DisplaySize}}</small></a>{{end}}
 </div>{{end}}
 {{if .Labels}}<div class="tags">{{range .Labels}}<span class="tag {{.}}">{{$.UI.T (index labels .)}}</span>{{end}}</div>{{end}}
 {{if .Due}}<time datetime="{{.Due}}" data-done="{{eq $i $.Done}}">{{$.UI.T "Срок"}} — {{.Due}}</time>{{end}}
-{{if $.Rights.Edit}}<form action="/projects/{{$.Current}}/tasks/{{.ID}}/move" method="post">
+{{if $.Rights.Edit}}<form action="{{$.BoardBase}}/tasks/{{.ID}}/move" method="post">
 <select name="column" aria-label="{{$.UI.T "Колонка задачи"}} {{.Title}}" onchange="this.form.requestSubmit()">
 {{range $j := $.Order}}<option value="{{$j}}" {{if eq $i $j}}selected{{end}}>{{$.UI.Column $j (index $.Columns $j)}}</option>{{end}}
 </select></form>{{end}}</div>
@@ -51,7 +54,7 @@
 {{if $.Rights.Edit}}<button class="add" onclick="openTask({{$i}})">＋ {{$.UI.T "Добавить задачу"}}</button>{{end}}
 </article>{{end}}
 </div></main>
-<dialog id="task" aria-labelledby="heading"><form action="/projects/{{.Current}}/tasks" method="post" enctype="multipart/form-data">
+<dialog id="task" aria-labelledby="heading"><form action="{{.BoardBase}}/tasks" method="post" enctype="multipart/form-data">
 <h2 id="heading">{{$.UI.T "Новая задача"}}</h2>
 <label>{{$.UI.T "Название"}}<input autofocus required pattern=".*\S.*" maxlength="120" name="title" placeholder="{{$.UI.T "Например, собрать команду"}}"></label>
 <label>{{$.UI.T "Описание"}}<textarea name="description" rows="4" maxlength="1500"></textarea></label>
@@ -111,7 +114,11 @@
  document.getElementById('archive-back').onclick=selectStep
 }
 </script>{{end}}
-<dialog id="column" aria-labelledby="column-heading"><form action="/projects/{{.Current}}/columns" method="post">
+{{if .Rights.Manage}}<dialog id="new-board" aria-labelledby="new-board-heading"><form action="/projects/{{.Current}}/boards" method="post">
+<h2 id="new-board-heading">{{$.UI.T "Новая доска"}}</h2><label>{{$.UI.T "Название доски"}}<input name="name" autofocus required pattern=".*\S.*" oninput="this.setCustomValidity(Array.from(this.value.trim()).length>70 ? '{{$.UI.T "Введи название от 1 до 70 символов"}}' : '')"></label>
+<footer><button class="add" type="button" onclick="this.closest('dialog').close()">{{$.UI.T "Отмена"}}</button><button type="submit">{{$.UI.T "Создать"}}</button></footer>
+</form></dialog>{{end}}
+<dialog id="column" aria-labelledby="column-heading"><form action="{{.BoardBase}}/columns" method="post">
 <h2 id="column-heading">{{$.UI.T "Новая колонка"}}</h2>
 <input type="hidden" name="id">
 <label>{{$.UI.T "Название колонки"}}<input autofocus required pattern=".*\S.*" maxlength="50" name="name" placeholder="{{$.UI.T "Например, На проверке"}}"></label>
@@ -191,7 +198,7 @@ uploads.onchange=()=>{
 function openTask(index, task){
  const dialog = document.getElementById('task')
  const form = dialog.querySelector('form')
- const base = '/projects/' + {{.Current}} + '/tasks'
+ const base = {{.BoardBase}} + '/tasks'
  uploads.value=''
  showFiles()
  const saved=document.getElementById('savedFiles')

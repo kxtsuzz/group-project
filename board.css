@@ -136,3 +136,5 @@ footer {flex-wrap:wrap}
 @media(max-width:800px){.board{grid-template-columns:1fr}section{flex-wrap:wrap}main{margin-top:24px}}
 
 #archive-project {box-sizing:border-box;width:min(390px,calc(100% - 24px));max-width:100%}
+
+.board-picker {display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px;margin-bottom:1rem}.board-picker label {margin:0;min-width:0;max-width:100%}.board-picker select {width:min(22rem,100%)}
