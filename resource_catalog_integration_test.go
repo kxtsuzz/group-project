@@ -213,6 +213,9 @@ func TestPostgresExchangeResourceVisibility(t *testing.T) {
 		t.Fatal("wrong project or board visibility")
 	}
 	testResourceTaskLifecycle(t, srv, x.Token, me, host, foreign)
+	if exe := os.Getenv("TASKCLOUD_TEST_MCP_EXE"); exe != "" {
+		testMCPStdio(t, ctx, srv, exe, p.AccessToken, c.ID, secret, me, host, foreign)
+	}
 	if py := os.Getenv("TASKCLOUD_TELEGRAM_E2E_PYTHON"); py != "" {
 		testTelegramRepeat(t, ctx, srv, adapterPath, py, x.Token, u.ID, me)
 	}
