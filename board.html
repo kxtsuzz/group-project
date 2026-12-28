@@ -24,7 +24,7 @@
 {{if .Rights.Edit}}<button onclick="openTask({{index .Order 0}})">＋ {{$.UI.T "Новая задача"}}</button>{{end}}</div></section>
 {{if or .Description .Rights.Manage}}<div class="project-summary">
 {{if .Description}}<div><h2>{{$.UI.T "Описание проекта"}}</h2><p>{{.Description}}</p></div>{{end}}
-{{if .Rights.Manage}}<button type="button" class="add" onclick="openProjectDescription()">{{if .Description}}{{$.UI.T "Изменить описание"}}{{else}}{{$.UI.T "Добавить описание"}}{{end}}</button>{{end}}
+{{if .Rights.Manage}}<button type="button" class="add" onclick="const d=document.getElementById('rename-project'); d.querySelector('form').reset(); d.querySelector('input').setCustomValidity(''); d.showModal()">{{$.UI.T "Переименовать проект"}}</button><button type="button" class="add" onclick="openProjectDescription()">{{if .Description}}{{$.UI.T "Изменить описание"}}{{else}}{{$.UI.T "Добавить описание"}}{{end}}</button>{{end}}
 </div>{{end}}
 <a class="column-archive-link" href="{{.BoardBase}}/columns/archived">{{$.UI.T "Архив колонок"}} ({{.ColumnArchiveCount}})</a> <a class="task-archive-link" href="{{.BoardBase}}/tasks/archived">{{$.UI.T "Архив карточек"}} ({{.ArchiveCount}})</a>
 <div class="board">
@@ -95,6 +95,11 @@
 <small id="new-project-description-hint">{{$.UI.T "Необязательно, до 1000 символов"}}</small>
 <footer><button type="button" class="add" onclick="this.closest('dialog').close()">{{$.UI.T "Отмена"}}</button><button>{{$.UI.T "Создать"}}</button></footer>
 </form></dialog>
+{{if .Rights.Manage}}<dialog id="rename-project" aria-labelledby="rename-project-title"><form method="post" action="/projects/{{.Current}}/rename">
+<h2 id="rename-project-title">{{$.UI.T "Переименовать проект"}}</h2>
+<label>{{$.UI.T "Название проекта"}}<input name="name" value="{{.ProjectName}}" required autofocus pattern=".*\S.*" oninput="this.setCustomValidity(Array.from(this.value.trim()).length>70 ? '{{$.UI.T "Введи название от 1 до 70 символов"}}' : '')"></label>
+<footer><button class="add" type="button" onclick="this.closest('dialog').close()">{{$.UI.T "Отмена"}}</button><button type="submit">{{$.UI.T "Сохранить"}}</button></footer>
+</form></dialog>{{end}}
 {{if .Rights.Manage}}<dialog id="edit-project-description" aria-labelledby="edit-description-heading"><form action="/projects/{{.Current}}/description" method="post">
 <h2 id="edit-description-heading">{{$.UI.T "Описание проекта"}}</h2>
 <label>{{$.UI.T "Описание"}}<textarea autofocus name="description" rows="5" data-project-description aria-describedby="edit-project-description-hint">{{.Description}}</textarea></label>

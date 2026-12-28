@@ -16,6 +16,8 @@ func (ui profileUI) Column(id int, name string) string {
 }
 
 var english = map[string]string{
+	"Проект с таким названием уже есть":                   "A project with this name already exists",
+	"Переименовать проект":                                "Rename project",
 	"Прежняя колонка недоступна":                          "Previous column unavailable",
 	"Сначала перенеси активные карточки в другую колонку": "Move active cards to another column first",
 	"Не удалось сохранить архив колонок":                  "Could not save the column archive",
