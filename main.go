@@ -408,7 +408,16 @@ func (b *Board) change(w http.ResponseWriter, r *http.Request, people map[string
 		return
 	}
 	b.tasks = next
-	http.Redirect(w, r, boardBaseFor(r)+"#task-"+strconv.Itoa(id), http.StatusSeeOther)
+	location := boardBaseFor(r) + "#task-" + strconv.Itoa(id)
+	if jsonTaskSave(r) {
+		status := http.StatusOK
+		if r.PathValue("id") == "" {
+			status = http.StatusCreated
+		}
+		sendTaskJSON(w, status, map[string]string{"location": location})
+		return
+	}
+	http.Redirect(w, r, location, http.StatusSeeOther)
 }
 
 func loadWorkspace(dir, account string) (*Workspace, error) {

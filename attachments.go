@@ -1,9 +1,11 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"mime"
+	"mime/multipart"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -33,6 +35,11 @@ func (f Attachment) DisplaySize() string {
 func parseUpload(w http.ResponseWriter, r *http.Request) bool {
 	r.Body = http.MaxBytesReader(w, r.Body, maxUpload+(256<<10))
 	if err := r.ParseMultipartForm(maxUpload + (256 << 10)); err != nil {
+		var limit *http.MaxBytesError
+		if !errors.As(err, &limit) && !errors.Is(err, multipart.ErrMessageTooLarge) {
+			uiError(w, r, "Ошибка формы", 400)
+			return false
+		}
 		uiError(w, r, "Не удалось прочитать форму. Лимит загрузки — 25 МБ", 413)
 		return false
 	}
@@ -51,7 +58,9 @@ func (b *Board) attach(w http.ResponseWriter, r *http.Request, t *Task) bool {
 	if r.MultipartForm == nil {
 		return true
 	}
-	for _, part := range r.MultipartForm.File["files"] {
+	parts := r.MultipartForm.File["files"]
+	names := make([]string, len(parts))
+	for i, part := range parts {
 		name := filepath.Base(strings.ReplaceAll(part.Filename, "\\", "/"))
 		name = strings.Map(func(c rune) rune {
 			if unicode.IsControl(c) {
@@ -63,7 +72,10 @@ func (b *Board) attach(w http.ResponseWriter, r *http.Request, t *Task) bool {
 			uiError(w, r, "Недопустимое имя файла", 400)
 			return false
 		}
-		file := Attachment{ID: randomID(), Name: name, Size: part.Size}
+		names[i] = name
+	}
+	for i, part := range parts {
+		file := Attachment{ID: randomID(), Name: names[i], Size: part.Size}
 		src, err := part.Open()
 		if err == nil {
 			err = b.storeAttachment(file, src)

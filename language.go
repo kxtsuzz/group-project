@@ -4,6 +4,10 @@ import "net/http"
 
 func uiError(w http.ResponseWriter, r *http.Request, msg string, code int) {
 	ui := profileUI{Language: readCookie(r, "language")}
+	if jsonTaskSave(r) {
+		sendTaskJSON(w, code, map[string]string{"error": ui.T(msg)})
+		return
+	}
 	http.Error(w, ui.T(msg), code)
 }
 

@@ -124,6 +124,10 @@ func (a *auth) board(w http.ResponseWriter, r *http.Request) {
 	}
 	if space == nil {
 		cookie(w, "session_id", "", -1)
+		if jsonTaskSave(r) {
+			uiError(w, r, "Требуется вход", 401)
+			return
+		}
 		http.Redirect(w, r, "/login", 303)
 		return
 	}
