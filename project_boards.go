@@ -123,6 +123,9 @@ func (b *Board) loadContent() error {
 	} else if !os.IsNotExist(err) {
 		return err
 	}
+	if err := b.loadColumnArchive(); err != nil {
+		return err
+	}
 	if err := b.loadOrder(); err != nil {
 		return err
 	}
@@ -135,7 +138,7 @@ func (b *Board) loadContent() error {
 			if t.ID == 0 {
 				continue
 			}
-			if t.ID != i+1 || t.Column < 0 || t.Column >= len(b.columns) || (!t.Archived && b.columns[t.Column] == "") {
+			if t.ID != i+1 || t.Column < 0 || t.Column >= len(b.columns) || (!t.Archived && !b.columnActive(t.Column)) {
 				return errors.New("Проверьте данные доски")
 			}
 		}

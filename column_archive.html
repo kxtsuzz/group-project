@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="{{.UI.Language}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{$.UI.T "Архив колонок"}} · TaskCloud</title><link rel="stylesheet" href="/board.css?v=15"></head>
+<body><header><strong><i></i> TaskCloud</strong>{{template "profile" .UI}}</header>
+<main class="card-archive"><a href="{{.BoardBase}}">← {{$.UI.T "Вернуться к доске"}}</a><h1>{{$.UI.T "Архив колонок"}}</h1><p>{{.ProjectName}} · {{.BoardTitle}}</p>
+{{if .Rows}}<ul>{{range .Rows}}<li><h2>{{.Name}}</h2><p>{{$.UI.T "Дата архивации"}}: {{if .ArchivedAt}}<time datetime="{{.ArchivedAt}}" title="{{.ArchivedAt}}">{{.ArchivedAt}}</time>{{else}}—{{end}}</p>
+{{if $.Rights.Manage}}<form method="post" action="{{$.BoardBase}}/columns/{{.ID}}/restore"><button type="submit">{{$.UI.T "Восстановить"}}</button></form>{{end}}</li>{{end}}</ul>
+{{else}}<p>{{$.UI.T "В архиве пока нет колонок"}}.</p>{{end}}</main>
+<script>
+if(typeof Intl!=='undefined' && Intl.DateTimeFormat){const fmt=new Intl.DateTimeFormat(document.documentElement.lang||undefined,{year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});for(const el of document.querySelectorAll('time[datetime]')){const date=new Date(el.dateTime);if(!Number.isNaN(date.getTime()))el.textContent=fmt.format(date)}}
+</script></body></html>

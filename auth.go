@@ -157,7 +157,7 @@ func (a *auth) board(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rights := permissions(t.Members[space.user()].Role)
-	if r.Method == "POST" && (!rights.Edit || (isOrder || strings.HasSuffix(r.URL.Path, "/columns") || r.Pattern == "POST /projects/{project}/boards") && !rights.Manage) {
+	if r.Method == "POST" && (!rights.Edit || (isOrder || r.PathValue("column") != "" || strings.HasSuffix(r.URL.Path, "/columns") || r.Pattern == "POST /projects/{project}/boards") && !rights.Manage) {
 		uiError(w, r, "Недостаточно прав для изменения проекта", 403)
 		return
 	}

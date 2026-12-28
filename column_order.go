@@ -16,20 +16,24 @@ func columnCSV(ids []int) string {
 	}
 	return strings.Join(parts, ",")
 }
-func (b *Board) effectiveOrder() []int {
+func (b *Board) effectiveOrder() []int { return b.columnOrder(false) }
+func (b *Board) columnOrder(includeArchived bool) []int {
+	eligible := func(id int) bool {
+		return id >= 0 && id < len(b.columns) && b.columns[id] != "" && (includeArchived || b.columnActive(id))
+	}
 	last := -1
-	for id, n := range b.columns {
-		if n != "" {
+	for id := range b.columns {
+		if eligible(id) {
 			last = id
 		}
 	}
-	if len(b.columns) > doneID && b.columns[doneID] != "" {
+	if eligible(doneID) {
 		last = doneID
 	}
 	seen := make(map[int]bool)
 	var out []int
 	add := func(id int) {
-		if id >= 0 && id < len(b.columns) && id != last && b.columns[id] != "" && !seen[id] {
+		if eligible(id) && id != last && !seen[id] {
 			out = append(out, id)
 			seen[id] = true
 		}
@@ -109,15 +113,24 @@ func (b *Board) changeOrder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, id := range ids {
-		if id >= len(b.columns) || b.columns[id] == "" {
+		if !b.columnActive(id) {
 			uiError(w, r, "Ошибка формы", 400)
 			return
 		}
 	}
-	if err := save(b.path+".column-order.json", ids); err != nil {
+	// Only replace active slots. Archived columns keep their relative positions for restore.
+	full := b.columnOrder(true)
+	next := 0
+	for i, id := range full {
+		if b.columnActive(id) {
+			full[i] = ids[next]
+			next++
+		}
+	}
+	if err := save(b.path+".column-order.json", full); err != nil {
 		uiError(w, r, "Не удалось сохранить колонки", 500)
 		return
 	}
-	b.orderPreference = ids
+	b.orderPreference = full
 	http.Redirect(w, r, boardBaseFor(r), 303)
 }

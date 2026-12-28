@@ -43,6 +43,7 @@ var page = templates("board.html", template.FuncMap{
 })
 
 type Board struct {
+	archivedColumns map[int]time.Time
 	orderPreference []int
 	children        []*Board
 	archived        bool
@@ -147,7 +148,19 @@ func (s *Workspace) handle(w http.ResponseWriter, r *http.Request, i int, ui pro
 			b.changeOrder(w, r)
 			return
 		}
+		if raw := r.PathValue("column"); raw != "" {
+			if !rights.Manage {
+				uiError(w, r, "Недостаточно прав для изменения проекта", 403)
+				return
+			}
+			b.columnTransition(w, r, raw, false)
+			return
+		}
 		if strings.HasSuffix(r.URL.Path, "/columns") {
+			if !rights.Manage {
+				uiError(w, r, "Недостаточно прав для изменения проекта", 403)
+				return
+			}
 			b.changeColumn(w, r)
 			return
 		}
@@ -165,7 +178,14 @@ func (s *Workspace) handle(w http.ResponseWriter, r *http.Request, i int, ui pro
 	description := primary.description
 	boardChoices := primary.choices(r, ui)
 	boardTitle := boardChoices[boardID].Name
-	columns := b.columns
+	columns := b.activeColumns()
+	columnArchiveCount := len(b.archivedColumns)
+	if strings.HasSuffix(r.URL.Path, "/columns/archived") {
+		rows := b.columnArchiveRows(ui)
+		s.mu.Unlock()
+		renderColumnArchive(w, r, ui, rights, boardTitle, primary.name, rows)
+		return
+	}
 	order := b.effectiveOrder()
 	tasks := append([]Task(nil), b.tasks...)
 	s.mu.Unlock()
@@ -189,25 +209,26 @@ func (s *Workspace) handle(w http.ResponseWriter, r *http.Request, i int, ui pro
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	if err := page.Execute(w, struct {
-		Columns        []string
-		Groups         [][]Task
-		Total          int
-		Names          map[string]string
-		Current        string
-		Order          []int
-		Done           int
-		UI             profileUI
-		Rights         access
-		People         map[string]string
-		Description    string
-		ArchiveChoices []archiveChoice
-		BoardBase      string
-		BoardID        int
-		BoardChoices   []boardChoice
-		BoardTitle     string
-		ArchiveCount   int
-		OrderCSV       string
-	}{columns, groups, total, names, r.PathValue("project"), order, order[len(order)-1], ui, rights, people, description, choices, boardBaseFor(r), boardID, boardChoices, boardTitle, archiveCount, columnCSV(order)}); err != nil {
+		Columns            []string
+		Groups             [][]Task
+		Total              int
+		Names              map[string]string
+		Current            string
+		Order              []int
+		Done               int
+		UI                 profileUI
+		Rights             access
+		People             map[string]string
+		Description        string
+		ArchiveChoices     []archiveChoice
+		BoardBase          string
+		BoardID            int
+		BoardChoices       []boardChoice
+		BoardTitle         string
+		ArchiveCount       int
+		ColumnArchiveCount int
+		OrderCSV           string
+	}{columns, groups, total, names, r.PathValue("project"), order, order[len(order)-1], ui, rights, people, description, choices, boardBaseFor(r), boardID, boardChoices, boardTitle, archiveCount, columnArchiveCount, columnCSV(order)}); err != nil {
 		log.Print(err)
 	}
 }
@@ -234,7 +255,7 @@ func (b *Board) changeColumn(w http.ResponseWriter, r *http.Request) {
 	id := len(b.columns)
 	if raw := r.PostForm.Get("id"); raw != "" {
 		n, err := strconv.Atoi(raw)
-		if err != nil || n < 0 || n >= len(b.columns) || b.columns[n] == "" {
+		if err != nil || strconv.Itoa(n) != raw || !b.columnActive(n) {
 			uiError(w, r, "Колонка не найдена", 404)
 			return
 		}
@@ -242,29 +263,20 @@ func (b *Board) changeColumn(w http.ResponseWriter, r *http.Request) {
 	}
 	for i, n := range b.columns {
 		if !remove && i != id && strings.EqualFold(name, n) {
+			if !b.columnActive(i) {
+				uiError(w, r, "Имя занято архивной колонкой", 409)
+				return
+			}
 			uiError(w, r, "На доске уже есть колонка с таким названием", 409)
 			return
 		}
 	}
-	next := append([]string(nil), b.columns...)
 	if remove {
-		if id == len(next) {
-			uiError(w, r, "Укажи колонку", 400)
-			return
-		}
-		for _, t := range b.tasks {
-			if t.ID != 0 && !t.Archived && t.Column == id {
-				uiError(w, r, "Сначала перенеси задачи в другую колонку", 409)
-				return
-			}
-		}
-		// Не переиспользуем номера колонок из старых вкладок.
-		next[id] = ""
-		if strings.Join(next, "") == "" {
-			uiError(w, r, "Оставь хотя бы одну колонку", 409)
-			return
-		}
-	} else if id == len(next) {
+		b.columnTransition(w, r, r.PostForm.Get("id"), true)
+		return
+	}
+	next := append([]string(nil), b.columns...)
+	if id == len(next) {
 		next = append(next, name)
 	} else {
 		next[id] = name
@@ -275,10 +287,6 @@ func (b *Board) changeColumn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	b.columns = next
-	if remove {
-		http.Redirect(w, r, boardBaseFor(r), 303)
-		return
-	}
 	http.Redirect(w, r, boardBaseFor(r)+"#column-"+strconv.Itoa(id), 303)
 }
 
@@ -307,7 +315,7 @@ func (b *Board) change(w http.ResponseWriter, r *http.Request, people map[string
 		return
 	}
 	col, err := strconv.Atoi(r.PostForm.Get("column"))
-	if err != nil || col < 0 || col >= len(b.columns) || b.columns[col] == "" {
+	if err != nil || !b.columnActive(col) {
 		uiError(w, r, "Выбери колонку", 400)
 		return
 	}

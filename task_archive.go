@@ -88,10 +88,10 @@ func (b *Board) transition(w http.ResponseWriter, r *http.Request, legacy bool) 
 			uiError(w, r, "Ошибка формы", 400)
 			return
 		}
-		if t.Column < 0 || t.Column >= len(b.columns) || b.columns[t.Column] == "" {
+		if !b.columnActive(t.Column) {
 			raw := r.PostForm.Get("column")
 			col, err := strconv.Atoi(raw)
-			if err != nil || strconv.Itoa(col) != raw || col < 0 || col >= len(b.columns) || b.columns[col] == "" {
+			if err != nil || strconv.Itoa(col) != raw || !b.columnActive(col) {
 				uiError(w, r, "Выбери колонку", 409)
 				return
 			}
