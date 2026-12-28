@@ -11,10 +11,12 @@ import (
 	"time"
 
 	_ "github.com/lib/pq"
+	"github.com/redis/go-redis/v9"
 	"kanban/internal/authclients"
 	"kanban/internal/authkeys"
 	"kanban/internal/authprofile"
 	"kanban/internal/authsessions"
+	"kanban/internal/authstate"
 	"kanban/internal/authusers"
 )
 
@@ -53,6 +55,18 @@ func run(ctx context.Context) error {
 	}
 
 	mux := http.NewServeMux()
+	if raw, enabled := os.LookupEnv("TASKCLOUD_DEVICE_REDIS_URL"); enabled {
+		if !profilesEnabled {
+			return errors.New("device issuance requires TASKCLOUD_AUTH_ISSUER")
+		}
+		opt, e := redis.ParseURL(raw)
+		if e != nil {
+			return errors.New("invalid dedicated device Redis configuration")
+		}
+		rs := redis.NewClient(opt)
+		defer rs.Close()
+		mux.Handle("/oauth2/device/authorize", authstate.NewDeviceAuthorization(issuer, authclients.Store{DB: db}, authstate.DeviceStore{Redis: rs}))
+	}
 	mux.Handle("/oauth2/jwks", authkeys.NewJWKSHandler(store))
 	if profilesEnabled {
 		profiles := authprofile.NewHandler(issuer, store, authusers.Store{DB: db})

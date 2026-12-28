@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net/url"
 	"os"
 	"reflect"
@@ -84,6 +85,18 @@ func TestRegistrationPostgres(t *testing.T) {
 			t.Fatal("create failed")
 		}
 		check32(c.ID)
+		var creds []string
+		if typ == "confidential" {
+			creds = []string{secret}
+			if _, err := s.AuthenticateRegistered(ctx, c.ID, []string{"wrong-synthetic-secret"}); !errors.Is(err, ErrInvalidCredentials) {
+				t.Fatal("incorrect client secret accepted")
+			}
+		} else if _, err := s.AuthenticateRegistered(ctx, c.ID, []string{""}); !errors.Is(err, ErrUnexpectedSecret) {
+			t.Fatal("unexpected public client secret")
+		}
+		if client, err := s.AuthenticateRegistered(ctx, c.ID, creds); err != nil || client.ID != c.ID {
+			t.Fatal("registered client authentication failed")
+		}
 		var digest []byte
 		if e = db.QueryRowContext(ctx, "SELECT client_secret_hash FROM oauth_clients WHERE client_id=$1", c.ID).Scan(&digest); e != nil {
 			t.Fatal("query failed")
@@ -132,6 +145,9 @@ func TestRegistrationPostgres(t *testing.T) {
 		}
 		if _, e = db.ExecContext(ctx, "UPDATE oauth_clients SET active=false WHERE client_id=$1", c.ID); e != nil {
 			t.Fatal("fixture update failed")
+		}
+		if _, err := s.AuthenticateRegistered(ctx, c.ID, creds); !errors.Is(err, ErrInvalidCredentials) {
+			t.Fatal("disabled client accepted")
 		}
 		for _, id := range []string{c.ID, "invalid!", base64.RawURLEncoding.EncodeToString(make([]byte, 32))} {
 			if g, e := s.FindActive(ctx, id); e != nil || g != nil {
