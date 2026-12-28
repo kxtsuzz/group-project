@@ -7,6 +7,7 @@ import (
 	"kanban/internal/authsessions"
 	"kanban/internal/authstate"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 )
@@ -18,7 +19,7 @@ type DevicePairIssuer interface {
 	CreatePair(context.Context, authsessions.Grant, authsessions.AccessSigner) (authsessions.Session, authsessions.Pair, error)
 }
 
-// NewDeviceGrantHandler is not registered in the public mux. Wiring requires live Redis acceptance.
+// NewDeviceGrantHandler redeems a device code after approval.
 func NewDeviceGrantHandler(clients ClientSource, poller DevicePoller, pairs DevicePairIssuer, signer authsessions.AccessSigner) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
@@ -67,6 +68,10 @@ func NewDeviceGrantHandler(clients ClientSource, poller DevicePoller, pairs Devi
 			fail(400, "invalid_request")
 			return
 		}
+		if res == "" {
+			fail(400, "invalid_target")
+			return
+		}
 		if poller == nil || pairs == nil || signer == nil {
 			fail(500, "server_error")
 			return
@@ -87,6 +92,12 @@ func NewDeviceGrantHandler(clients ClientSource, poller DevicePoller, pairs Devi
 		if grant.Validate() != nil || grant.ClientID != g.Client.ID || grant.Resource != res {
 			fail(500, "server_error")
 			return
+		}
+		for _, scope := range grant.Scopes {
+			if !slices.Contains(g.Client.AllowedScopes, scope) {
+				fail(400, "invalid_scope")
+				return
+			}
 		}
 		_, p, e := pairs.CreatePair(ctx, grant, signer)
 		if errors.Is(e, authsessions.ErrAccessDenied) {

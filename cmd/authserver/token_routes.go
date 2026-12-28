@@ -9,14 +9,20 @@ import (
 	"kanban/internal/authgrant"
 	"kanban/internal/authkeys"
 	"kanban/internal/authsessions"
+	"kanban/internal/authstate"
 	"net/http"
 	"net/url"
 )
 
-// This staged endpoint supports registered clients and only refresh and exchange.
-func registerTokenRoute(mux *http.ServeMux, issuer string, db *sql.DB) {
+func registerTokenRoute(mux *http.ServeMux, issuer string, db *sql.DB, devices *authstate.DeviceStore) {
 	keys := authkeys.Store{DB: db}
-	refresh := authgrant.NewRefreshHandler(authclients.Store{DB: db}, authsessions.Store{DB: db}, authsessions.JWTSigner{Issuer: issuer, Active: keys.Active})
+	clients, sessions := authclients.Store{DB: db}, authsessions.Store{DB: db}
+	signer := authsessions.JWTSigner{Issuer: issuer, Active: keys.Active}
+	refresh := authgrant.NewRefreshHandler(clients, sessions, signer)
+	var device http.Handler
+	if devices != nil {
+		device = authgrant.NewDeviceGrantHandler(clients, devices, sessions, signer)
+	}
 	exchange := authgrant.NewExchangeHandler(issuer, db)
 	mux.HandleFunc("/oauth2/token", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
@@ -53,6 +59,12 @@ func registerTokenRoute(mux *http.ServeMux, issuer string, db *sql.DB) {
 			return
 		}
 		switch authgrant.Kind(g[0]) {
+		case authgrant.Device:
+			if device == nil {
+				reject("unsupported_grant_type")
+				return
+			}
+			device.ServeHTTP(w, r)
 		case authgrant.Refresh:
 			refresh.ServeHTTP(w, r)
 		case authgrant.Exchange:

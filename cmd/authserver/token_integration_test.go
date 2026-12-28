@@ -95,7 +95,7 @@ func TestPostgresCombinedTokenEndpoint(t *testing.T) {
 		t.Fatal("initial pair")
 	}
 	mux := http.NewServeMux()
-	registerTokenRoute(mux, issuer, db)
+	registerTokenRoute(mux, issuer, db, nil)
 	call := func(v url.Values, status int, reason string) map[string]any {
 		t.Helper()
 		v.Set("client_id", c.ID)

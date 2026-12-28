@@ -56,6 +56,7 @@ func run(ctx context.Context) error {
 	}
 
 	mux := http.NewServeMux()
+	var devices *authstate.DeviceStore
 	if raw, enabled := os.LookupEnv("TASKCLOUD_DEVICE_REDIS_URL"); enabled {
 		if !profilesEnabled {
 			return errors.New("device issuance requires TASKCLOUD_AUTH_ISSUER")
@@ -66,12 +67,13 @@ func run(ctx context.Context) error {
 		}
 		rs := redis.NewClient(opt)
 		defer rs.Close()
+		devices = &authstate.DeviceStore{Redis: rs}
 		mux.Handle("/oauth2/device/confirm", authstate.NewConfirmHandler(issuer, store, authusers.Store{DB: db}, authstate.DeviceStore{Redis: rs}))
 		mux.Handle("/oauth2/device/authorize", authstate.NewDeviceAuthorization(issuer, authclients.Store{DB: db}, authstate.DeviceStore{Redis: rs}))
 	}
 	mux.Handle("/oauth2/jwks", authkeys.NewJWKSHandler(store))
 	if profilesEnabled {
-		registerTokenRoute(mux, issuer, db)
+		registerTokenRoute(mux, issuer, db, devices)
 		profiles := authprofile.NewHandler(issuer, store, authusers.Store{DB: db})
 		mux.Handle("/users/me", profiles)
 		mux.Handle("/users/me/logout", authprofile.NewLogoutHandler(issuer, store, authusers.Store{DB: db}, authsessions.Store{DB: db}))
