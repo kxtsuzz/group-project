@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	_ "github.com/lib/pq"
+	"kanban/internal/authclients"
 	"kanban/internal/authkeys"
 	"kanban/internal/authprofile"
 	"kanban/internal/authsessions"
@@ -15,6 +16,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -57,7 +59,7 @@ func TestPostgresAdminReads(t *testing.T) {
 	defer func() {
 		c, x := context.WithTimeout(context.Background(), 10*time.Second)
 		defer x()
-		for _, stmt := range []string{"DROP TABLE IF EXISTS " + ns + ".auth_refresh_sessions RESTRICT", "DROP TABLE IF EXISTS " + ns + ".auth_users RESTRICT", "DROP FUNCTION IF EXISTS " + ns + ".auth_users_touch_updated_at() RESTRICT", "DROP TABLE IF EXISTS " + ns + ".taskcloud_signing_keys RESTRICT", "DROP TYPE IF EXISTS " + ns + ".taskcloud_signing_algorithm RESTRICT", "DROP SCHEMA " + ns + " RESTRICT"} {
+		for _, stmt := range []string{"DROP TABLE IF EXISTS " + ns + ".oauth_clients RESTRICT", "DROP TABLE IF EXISTS " + ns + ".auth_refresh_sessions RESTRICT", "DROP TABLE IF EXISTS " + ns + ".auth_users RESTRICT", "DROP FUNCTION IF EXISTS " + ns + ".auth_users_touch_updated_at() RESTRICT", "DROP TABLE IF EXISTS " + ns + ".taskcloud_signing_keys RESTRICT", "DROP TYPE IF EXISTS " + ns + ".taskcloud_signing_algorithm RESTRICT", "DROP SCHEMA " + ns + " RESTRICT"} {
 			if _, e := db.ExecContext(c, stmt); e != nil {
 				t.Error("isolated schema cleanup failed")
 				return
@@ -122,6 +124,53 @@ func TestPostgresAdminReads(t *testing.T) {
 	}
 	deny()
 	setCaller(authusers.RoleAdmin, true)
+	// AUT-09/10 use the same live admin identity and isolated PostgreSQL schema.
+	clients := authclients.Store{DB: db}
+	if err := clients.Initialize(ctx); err != nil {
+		t.Fatal("client schema init failed")
+	}
+	ch := authprofile.NewAdminClientReadHandler(issuer, keys, users, clients)
+	getClient := func(path string, status int) []byte {
+		t.Helper()
+		r := httptest.NewRequest("GET", path, nil)
+		r.Header.Set("Authorization", "Bearer "+pair.AccessToken)
+		w := httptest.NewRecorder()
+		ch.ServeHTTP(w, r)
+		if w.Code != status {
+			t.Fatalf("admin client status %d, want %d", w.Code, status)
+		}
+		return w.Body.Bytes()
+	}
+	const cp = "/admin/clients"
+	if strings.TrimSpace(string(getClient(cp, 200))) != "[]" {
+		t.Fatal("empty list must be []")
+	}
+	client, sec, err := clients.Create(ctx, authclients.Registration{Name: "Synthetic", Type: "confidential", RedirectURIs: []string{"https://example.test/return"}, GrantTypes: []string{"authorization_code"}, AllowedScopes: []string{"core:read:write"}})
+	if err != nil || sec == "" {
+		t.Fatal("client fixture failed")
+	}
+	if _, err = db.ExecContext(ctx, "UPDATE oauth_clients SET active=false WHERE client_id=$1", client.ID); err != nil {
+		t.Fatal("fixture disable failed")
+	}
+	var listed []map[string]json.RawMessage
+	var detailClient map[string]json.RawMessage
+	body := getClient(cp, 200)
+	single := getClient(cp+"/"+client.ID, 200)
+	if strings.Contains(string(body), sec) || strings.Contains(string(single), sec) || json.Unmarshal(body, &listed) != nil || len(listed) != 1 || json.Unmarshal(single, &detailClient) != nil || !reflect.DeepEqual(listed[0], detailClient) || len(detailClient) != 12 || string(detailClient["active"]) != "false" {
+		t.Fatal("disabled client response differs or leaks secret")
+	}
+	for _, k := range []string{"client_id", "client_name", "client_type", "description", "redirect_uris", "response_types", "grant_types", "allowed_scopes", "token_endpoint_auth_method", "active", "created_at", "updated_at"} {
+		if _, ok := detailClient[k]; !ok {
+			t.Fatal("missing field " + k)
+		}
+	}
+	getClient(cp+"/unknown", 404)
+	getClient(cp+"/", 404)
+	setCaller(authusers.RoleUser, true)
+	getClient(cp, 403)
+	getClient(cp+"/"+client.ID, 403)
+	setCaller(authusers.RoleAdmin, true)
+
 	if _, e := db.ExecContext(ctx, "UPDATE auth_users SET active=false WHERE user_id=$1", other.ID); e != nil {
 		t.Fatal("synthetic blocked target fixture failed")
 	}

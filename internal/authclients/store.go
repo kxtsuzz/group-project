@@ -42,7 +42,7 @@ func randomToken() string {
 
 const clientCols = "client_id,client_name,client_type,description,redirect_uris,grant_types,allowed_scopes,response_types,token_endpoint_auth_method,active,created_at,updated_at"
 
-func scanClient(row *sql.Row) (Client, error) {
+func scanClient(row interface{ Scan(...any) error }) (Client, error) {
 	var c Client
 	var uris, grants, scopes, responses []byte
 	err := row.Scan(&c.ID, &c.Name, &c.Type, &c.Description, &uris, &grants, &scopes, &responses, &c.TokenEndpointAuthMethod, &c.Active, &c.CreatedAt, &c.UpdatedAt)
@@ -113,6 +113,43 @@ func (s Store) FindActive(ctx context.Context, id string) (*Client, error) {
 	}
 	if err != nil {
 		return nil, err
+	}
+	return &c, nil
+}
+
+// List includes disabled clients for administrative reads. clientCols excludes secret hashes.
+func (s Store) List(ctx context.Context) ([]Client, error) {
+	if s.DB == nil {
+		return nil, errors.New("authclients: missing database")
+	}
+	rows, err := s.DB.QueryContext(ctx, "SELECT "+clientCols+" FROM oauth_clients ORDER BY created_at,client_id")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]Client, 0)
+	for rows.Next() {
+		c, e := scanClient(rows)
+		if e != nil {
+			return nil, e
+		}
+		out = append(out, c)
+	}
+	if e := rows.Err(); e != nil {
+		return nil, e
+	}
+	return out, nil
+}
+func (s Store) ByID(ctx context.Context, id string) (*Client, error) {
+	if s.DB == nil {
+		return nil, errors.New("authclients: missing database")
+	}
+	c, e := scanClient(s.DB.QueryRowContext(ctx, "SELECT "+clientCols+" FROM oauth_clients WHERE client_id=$1", id))
+	if errors.Is(e, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if e != nil {
+		return nil, e
 	}
 	return &c, nil
 }
