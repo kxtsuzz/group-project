@@ -7,3 +7,5 @@ CREATE TABLE IF NOT EXISTS auth_refresh_sessions (
  created_at timestamptz NOT NULL,
  expires_at timestamptz NOT NULL CHECK (expires_at>created_at)
 );
+
+CREATE INDEX IF NOT EXISTS auth_refresh_sessions_user_id_idx ON auth_refresh_sessions(user_id);

@@ -120,9 +120,23 @@ func (s Store) rotate(ctx context.Context, clientID, oldToken, resource string, 
 	}
 	defer tx.Rollback()
 	hash := hashToken(clientID, oldToken)
+	var uid string
+	err = tx.QueryRowContext(ctx, "SELECT user_id FROM auth_refresh_sessions WHERE token_hash=$1 AND client_id=$2", hash, clientID).Scan(&uid)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Session{}, Pair{}, ErrInvalidGrant
+	}
+	if err != nil {
+		return Session{}, Pair{}, err
+	}
+	// Match Create and RevokeAll: lock the user before locking a session. Defer
+	// inactive/missing user classification until after the normal grant checks.
+	activeErr := requireActive(ctx, tx, uid)
+	if activeErr != nil && !errors.Is(activeErr, ErrAccessDenied) {
+		return Session{}, Pair{}, activeErr
+	}
 	var row Session
 	var scopes []byte
-	err = tx.QueryRowContext(ctx, "SELECT client_id,user_id,resource,scope,created_at,expires_at FROM auth_refresh_sessions WHERE token_hash=$1 AND client_id=$2 FOR UPDATE", hash, clientID).Scan(&row.ClientID, &row.UserID, &row.Resource, &scopes, &row.CreatedAt, &row.ExpiresAt)
+	err = tx.QueryRowContext(ctx, "SELECT client_id,user_id,resource,scope,created_at,expires_at FROM auth_refresh_sessions WHERE token_hash=$1 AND client_id=$2 AND user_id=$3 FOR UPDATE", hash, clientID, uid).Scan(&row.ClientID, &row.UserID, &row.Resource, &scopes, &row.CreatedAt, &row.ExpiresAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Session{}, Pair{}, ErrInvalidGrant
 	}
@@ -145,7 +159,7 @@ func (s Store) rotate(ctx context.Context, clientID, oldToken, resource string, 
 	if row.Resource != resource {
 		return Session{}, Pair{}, ErrInvalidTarget
 	}
-	if err = requireActive(ctx, tx, row.UserID); err != nil {
+	if err = activeErr; err != nil {
 		return Session{}, Pair{}, err
 	}
 	if err = json.Unmarshal(scopes, &row.Scopes); err != nil {
