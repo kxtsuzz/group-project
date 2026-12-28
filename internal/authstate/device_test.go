@@ -84,4 +84,43 @@ func TestDeviceRedis(t *testing.T) {
 	if e != nil || v != 0 || r.Exists(ctx, spare).Val() != 0 {
 		t.Fatal("index collision was not atomic")
 	}
+	s := DeviceStore{r}
+	pending, err := s.Confirm(ctx, c.UserCode, "", "")
+	if err != nil || pending.Status != "pending" || pending.ClientName != specimen().ClientName {
+		t.Fatal("pending lookup failed")
+	}
+	before, _ := r.PTTL(ctx, k).Result()
+	type outcome struct {
+		a string
+		v Confirmation
+		e error
+	}
+	results := make(chan outcome, 2)
+	for _, act := range []string{"approve", "deny"} {
+		go func(a string) { v, e := s.Confirm(ctx, c.UserCode, a, "fixture-user"); results <- outcome{a, v, e} }(act)
+	}
+	win := ""
+	var other string
+	for i := 0; i < 2; i++ {
+		x := <-results
+		if x.e != nil {
+			t.Fatal("decision failed")
+		}
+		if strings.HasPrefix(x.v.Status, "already_") {
+			other = x.v.Status
+		} else if win == "" {
+			win = x.v.Status
+		} else {
+			t.Fatal("two winners")
+		}
+	}
+	after, _ := r.PTTL(ctx, k).Result()
+	if (win != "approved" && win != "denied") || other != "already_"+win || after <= 0 || after > before {
+		t.Fatal("decision not terminal or TTL extended")
+	}
+	again, e := s.Confirm(ctx, c.UserCode, "", "")
+	if e != nil || again.Status != other {
+		t.Fatal("repeat inconsistent")
+	}
+
 }

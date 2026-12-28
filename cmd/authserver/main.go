@@ -65,6 +65,7 @@ func run(ctx context.Context) error {
 		}
 		rs := redis.NewClient(opt)
 		defer rs.Close()
+		mux.Handle("/oauth2/device/confirm", authstate.NewConfirmHandler(issuer, store, authusers.Store{DB: db}, authstate.DeviceStore{Redis: rs}))
 		mux.Handle("/oauth2/device/authorize", authstate.NewDeviceAuthorization(issuer, authclients.Store{DB: db}, authstate.DeviceStore{Redis: rs}))
 	}
 	mux.Handle("/oauth2/jwks", authkeys.NewJWKSHandler(store))
