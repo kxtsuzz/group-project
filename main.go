@@ -456,6 +456,7 @@ func main() {
 	http.Handle("GET /{$}", http.RedirectHandler("/projects", 302))
 	http.HandleFunc("GET /projects/{project}", a.board)
 	http.HandleFunc("GET /projects", a.projectHome)
+	http.HandleFunc("GET /projects/catalog", a.projectCatalog)
 	http.HandleFunc("POST /projects/{project}/archive", a.board)
 	http.HandleFunc("POST /projects", a.board)
 	http.HandleFunc("POST /projects/{project}/columns", a.board)
