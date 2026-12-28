@@ -57,6 +57,11 @@ func TestResourceMutationMatchesWebBoard(t *testing.T) {
 			t.Fatal("missing server metadata")
 		}
 		x.CreatedAt = nil
+		if len(x.AssignedAt) != len(y.AssignedAt) {
+			t.Fatal("different assignments")
+		}
+		x.AssignedAt = nil
+		y.AssignedAt = nil
 		x.UpdatedAt = nil
 		y.CreatedAt = nil
 		y.UpdatedAt = nil

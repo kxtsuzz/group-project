@@ -27,6 +27,7 @@ type Task struct {
 	Due                string
 	Labels             []string
 	Assignees          []string
+	AssignedAt         map[string]int64 `json:"assigned_at,omitempty"`
 }
 
 var labels = map[string]string{
@@ -397,6 +398,11 @@ func (b *Board) change(w http.ResponseWriter, r *http.Request, people map[string
 		appendToColumn(next, id)
 	}
 	now := time.Now().UTC()
+	var previous Task
+	if id <= len(b.tasks) {
+		previous = b.tasks[id-1]
+	}
+	next[id-1].AssignedAt = assignmentTimes(previous, next[id-1].Assignees, now.UnixMilli())
 	if id > len(b.tasks) {
 		next[id-1].CreationReceipt, _ = r.Context().Value(creationReceiptContext{}).(*creationReceipt)
 		next[id-1].CreatedAt = &now

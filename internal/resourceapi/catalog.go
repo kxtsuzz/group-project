@@ -18,9 +18,10 @@ type Column struct {
 	Name string `json:"name"`
 }
 type Board struct {
-	Columns []Column `json:"columns"`
-	ID      int      `json:"id"`
-	Name    string   `json:"name"`
+	Assignments []Assignment `json:"assignments,omitempty"`
+	Columns     []Column     `json:"columns"`
+	ID          int          `json:"id"`
+	Name        string       `json:"name"`
 }
 type Project struct {
 	People      map[string]string `json:"people,omitempty"`
@@ -37,6 +38,19 @@ type Users interface {
 	ByID(context.Context, string) (*authusers.User, error)
 }
 type Catalog func(context.Context, string, string) ([]Project, error)
+
+type Assignment struct {
+	ID    int    `json:"id"`
+	Title string `json:"title"`
+	Due   string `json:"due"`
+	At    int64  `json:"at"`
+}
+type assignmentsKey struct{}
+
+func IncludeAssignments(ctx context.Context) bool {
+	v, _ := ctx.Value(assignmentsKey{}).(bool)
+	return v
+}
 
 type principalLabel struct{}
 
@@ -126,6 +140,9 @@ func NewCatalog(issuer string, keys Keys, users Users, catalog Catalog) http.Han
 			if catalog == nil {
 				internal()
 				return
+			}
+			if r.URL.Query().Get("assignments") == "mine" {
+				ctx = context.WithValue(ctx, assignmentsKey{}, true)
 			}
 			list, err := catalog(ctx, provider, id)
 			if err != nil {

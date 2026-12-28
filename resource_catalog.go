@@ -65,6 +65,12 @@ func (a *auth) resourceProjects(ctx context.Context, provider, id string) ([]res
 		for j, v := range b.children {
 			p.Boards = append(p.Boards, catalogBoard(v, j+1, v.name))
 		}
+		if resourceapi.IncludeAssignments(ctx) && permissions(role).Edit {
+			p.Boards[0].Assignments = b.assignmentsFor(uid)
+			for j, child := range b.children {
+				p.Boards[j+1].Assignments = child.assignmentsFor(uid)
+			}
+		}
 		target.mu.Unlock()
 		out = append(out, p)
 	}
