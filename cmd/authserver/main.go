@@ -13,6 +13,7 @@ import (
 	_ "github.com/lib/pq"
 	"github.com/redis/go-redis/v9"
 	"kanban/internal/authclients"
+	"kanban/internal/authgrant"
 	"kanban/internal/authkeys"
 	"kanban/internal/authprofile"
 	"kanban/internal/authsessions"
@@ -70,6 +71,7 @@ func run(ctx context.Context) error {
 	}
 	mux.Handle("/oauth2/jwks", authkeys.NewJWKSHandler(store))
 	if profilesEnabled {
+		mux.Handle("/oauth2/token", authgrant.NewRefreshHandler(authclients.Store{DB: db}, authsessions.Store{DB: db}, authsessions.JWTSigner{Issuer: issuer, Active: store.Active}))
 		profiles := authprofile.NewHandler(issuer, store, authusers.Store{DB: db})
 		mux.Handle("/users/me", profiles)
 		mux.Handle("/users/me/logout", authprofile.NewLogoutHandler(issuer, store, authusers.Store{DB: db}, authsessions.Store{DB: db}))

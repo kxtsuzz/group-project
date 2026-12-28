@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	_ "github.com/lib/pq"
 	"kanban/internal/authclients"
+	"kanban/internal/authgrant"
 	"kanban/internal/authkeys"
 	"kanban/internal/authprofile"
 	"kanban/internal/authsessions"
@@ -271,6 +272,63 @@ func TestPostgresAdminReads(t *testing.T) {
 			}
 		}
 	}
+
+	rc, sec, e := clients.Create(ctx, authclients.Registration{Name: "Refresh fixture", Type: "confidential", RedirectURIs: []string{"https://client.example/cb"}, GrantTypes: []string{"authorization_code", "refresh_token"}, AllowedScopes: []string{"core:read:write"}})
+	if e != nil {
+		t.Fatal("registration failed")
+	}
+	signer := authsessions.JWTSigner{Issuer: issuer, Active: keys.Active}
+	_, seed, e := sessions.CreatePair(ctx, authsessions.Grant{ClientID: rc.ID, UserID: u.ID, Resource: issuer, Scopes: []string{"core:read:write"}}, signer)
+	if e != nil {
+		t.Fatal("seed failed")
+	}
+	h := authgrant.NewRefreshHandler(clients, sessions, signer)
+	exchange := func(tok, secret string, resources []string, want int, expected string) string {
+		t.Helper()
+		v := url.Values{"client_id": {rc.ID}, "client_secret": {secret}, "grant_type": {"refresh_token"}, "refresh_token": {tok}, "scope": {"admin:read:write"}, "resource": resources}
+		r := httptest.NewRequest("POST", "/oauth2/token", strings.NewReader(v.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		var m map[string]any
+		if w.Code != want || json.Unmarshal(w.Body.Bytes(), &m) != nil {
+			t.Fatalf("refresh status %d want %d", w.Code, want)
+		}
+		if want != 200 {
+			if m["error"] != expected && m["error_description"] != expected {
+				t.Fatal("wrong refusal")
+			}
+			return ""
+		}
+		if len(m) != 5 || m["token_type"] != "Bearer" || m["scope"] != "core:read:write" || m["expires_in"] != float64(300) {
+			t.Fatal("wrong grant")
+		}
+		pub, e := keys.PublicKeys(ctx)
+		if e != nil {
+			t.Fatal("key lookup failed")
+		}
+		at, _ := m["access_token"].(string)
+		claim, e := authsessions.VerifyAccess(at, issuer, issuer, now, pub)
+		if e != nil || claim.Subject != u.ID || claim.ClientID != rc.ID || claim.Scope != "core:read:write" {
+			t.Fatal("wrong access token")
+		}
+		next, _ := m["refresh_token"].(string)
+		if next == "" || next == tok {
+			t.Fatal("missing rotation")
+		}
+		return next
+	}
+	res := []string{issuer}
+	exchange(seed.RefreshToken, "wrong", res, 400, "invalid_client")
+	exchange(seed.RefreshToken, sec, nil, 400, "invalid_request")
+	exchange(seed.RefreshToken, sec, []string{issuer, issuer}, 400, "invalid_request")
+	exchange(seed.RefreshToken, sec, []string{issuer + "/mcp"}, 400, "invalid_target")
+	setCaller(authusers.RoleAdmin, false)
+	exchange(seed.RefreshToken, sec, res, 403, "access_denied")
+	setCaller(authusers.RoleAdmin, true)
+	next := exchange(seed.RefreshToken, sec, res, 200, "")
+	exchange(seed.RefreshToken, sec, res, 400, "invalid_grant")
+	exchange(next, sec, res, 200, "")
 
 	if _, e := db.ExecContext(ctx, "UPDATE auth_users SET active=false WHERE user_id=$1", other.ID); e != nil {
 		t.Fatal("synthetic blocked target fixture failed")
