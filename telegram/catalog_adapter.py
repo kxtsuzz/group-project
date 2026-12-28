@@ -158,6 +158,13 @@ def task_command(words, origin, token, *, retry_transient=False):
                             item = item.get("name")
                         if not isinstance(item, str):
                             raise ValueError()
+                        if field == "assignees":
+                            names = row.get("assignee_names", {})
+                            if not isinstance(names, dict):
+                                raise ValueError()
+                            item = names.get(item) or "Имя недоступно"
+                            if not isinstance(item, str):
+                                raise ValueError()
                         lines.append("• " + label(item))
                     if not values:
                         lines.append("не указано")

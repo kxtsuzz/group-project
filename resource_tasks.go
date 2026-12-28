@@ -73,14 +73,22 @@ func (a *auth) withResourceBoard(ctx context.Context, provider, id, project, boa
 	}
 	return fn(target, b, ui, permissions(member.Role), people)
 }
-func resourceRecord(t Task, pos int) resourceapi.TaskRecord {
+func resourceRecord(t Task, pos int, people map[string]string) resourceapi.TaskRecord {
 	row := resourceapi.TaskRecord{ID: t.ID, Title: t.Title, Description: t.Description, Column: t.Column, Position: pos, Due: t.Due, Labels: append([]string{}, t.Labels...), Assignees: append([]string{}, t.Assignees...), AuthorID: t.AuthorID, AuthorName: t.AuthorName, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt, Files: []resourceapi.FileRecord{}}
+	for _, id := range t.Assignees {
+		if name := people[id]; name != "" {
+			if row.AssigneeNames == nil {
+				row.AssigneeNames = map[string]string{}
+			}
+			row.AssigneeNames[id] = name
+		}
+	}
 	for _, f := range t.Files {
 		row.Files = append(row.Files, resourceapi.FileRecord{ID: f.ID, Name: f.Name, Size: f.Size})
 	}
 	return row
 }
-func toTaskRecord(b *Board, t Task) resourceapi.TaskRecord {
+func toTaskRecord(b *Board, t Task, people map[string]string) resourceapi.TaskRecord {
 	var group []Task
 	for _, v := range b.tasks {
 		if v.ID != 0 && !v.Archived && v.Column == t.Column {
@@ -90,20 +98,20 @@ func toTaskRecord(b *Board, t Task) resourceapi.TaskRecord {
 	sortColumnTasks(group)
 	for j, v := range group {
 		if v.ID == t.ID {
-			return resourceRecord(t, j+1)
+			return resourceRecord(t, j+1, people)
 		}
 	}
-	return resourceRecord(t, 0)
+	return resourceRecord(t, 0, people)
 }
 func (a *auth) resourceRead(ctx context.Context, provider, id, project, board, task string) ([]resourceapi.TaskRecord, error) {
 	var rows []resourceapi.TaskRecord
-	e := a.withResourceBoard(ctx, provider, id, project, board, func(_ *Workspace, b *Board, _ profileUI, _ access, _ map[string]string) error {
+	e := a.withResourceBoard(ctx, provider, id, project, board, func(_ *Workspace, b *Board, _ profileUI, _ access, people map[string]string) error {
 		if task != "" {
 			i, e := strconv.Atoi(task)
 			if e != nil || strconv.Itoa(i) != task || i < 1 || i > len(b.tasks) || b.tasks[i-1].ID != i || b.tasks[i-1].Archived || !b.columnActive(b.tasks[i-1].Column) {
 				return resourceapi.Fault{Status: 404, Code: "not_found"}
 			}
-			rows = append(rows, toTaskRecord(b, b.tasks[i-1]))
+			rows = append(rows, toTaskRecord(b, b.tasks[i-1], people))
 			return nil
 		}
 		groups := make(map[int][]Task)
@@ -116,7 +124,7 @@ func (a *auth) resourceRead(ctx context.Context, provider, id, project, board, t
 			group := groups[col]
 			sortColumnTasks(group)
 			for j, v := range group {
-				rows = append(rows, resourceRecord(v, j+1))
+				rows = append(rows, resourceRecord(v, j+1, people))
 			}
 		}
 		return nil

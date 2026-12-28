@@ -54,10 +54,18 @@ func testClientRoles(t *testing.T, ctx context.Context, srv *httptest.Server, a 
 			}
 		}
 		if role == admin {
-			call("create_task", map[string]any{"project": pid, "board": 0, "column": 0, "title": title, "confirmed": true}, false)
+			call("create_task", map[string]any{"project": pid, "board": 0, "column": 0, "title": title, "assignees": []string{host.user()}, "confirmed": true}, false)
 		}
 		web("GET", "/tasks/1", "", 200)
 		tg("/task", title)
+		if role != owner {
+			tg("/task", "• Owner")
+			row := call("get_task", map[string]any{"project": pid, "board": 0, "task": 1}, false)
+			names, ok := row["assignee_names"].(map[string]any)
+			if !ok || len(names) != 1 || names[host.user()] != "Owner" {
+				t.Fatalf("%s unexpected assignee details", role)
+			}
+		}
 		write, manage, want := 303, 403, "в колонке 2"
 		if role == owner || role == admin {
 			manage = 303

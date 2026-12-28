@@ -38,7 +38,7 @@ func (a *auth) resourceWrite(ctx context.Context, provider, id, project, board, 
 		if e != nil {
 			return e
 		}
-		out = toTaskRecord(b, b.tasks[n-1])
+		out = toTaskRecord(b, b.tasks[n-1], people)
 		return nil
 	})
 	return

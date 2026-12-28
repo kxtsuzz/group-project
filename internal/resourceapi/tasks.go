@@ -38,19 +38,20 @@ type FileRecord struct {
 	Size int64  `json:"size"`
 }
 type TaskRecord struct {
-	ID          int          `json:"id"`
-	Title       string       `json:"title"`
-	Description string       `json:"description"`
-	Column      int          `json:"column"`
-	Position    int          `json:"position"`
-	Due         string       `json:"due"`
-	Labels      []string     `json:"labels"`
-	Assignees   []string     `json:"assignees"`
-	AuthorID    string       `json:"author_id"`
-	AuthorName  string       `json:"author_name"`
-	CreatedAt   *time.Time   `json:"created_at"`
-	UpdatedAt   *time.Time   `json:"updated_at"`
-	Files       []FileRecord `json:"files"`
+	ID            int               `json:"id"`
+	Title         string            `json:"title"`
+	Description   string            `json:"description"`
+	Column        int               `json:"column"`
+	Position      int               `json:"position"`
+	Due           string            `json:"due"`
+	Labels        []string          `json:"labels"`
+	AssigneeNames map[string]string `json:"assignee_names,omitempty"`
+	Assignees     []string          `json:"assignees"`
+	AuthorID      string            `json:"author_id"`
+	AuthorName    string            `json:"author_name"`
+	CreatedAt     *time.Time        `json:"created_at"`
+	UpdatedAt     *time.Time        `json:"updated_at"`
+	Files         []FileRecord      `json:"files"`
 }
 type TaskRead func(context.Context, string, string, string, string, string) ([]TaskRecord, error)
 
