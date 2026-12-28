@@ -1,0 +1,95 @@
+package main
+
+import (
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"errors"
+	_ "github.com/lib/pq"
+	"kanban/internal/authkeys"
+	"kanban/internal/authusers"
+	"kanban/internal/resourceapi"
+	"net/http"
+	"net/url"
+	"os"
+	"sort"
+)
+
+func legacyWorkspaceID(provider, id string) string {
+	sum := sha256.Sum256([]byte(provider + ":" + id))
+	return hex.EncodeToString(sum[:])
+}
+func (a *auth) resourceProjects(ctx context.Context, provider, id string) ([]resourceapi.Project, error) {
+	uid := legacyWorkspaceID(provider, id)
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	s := a.spaces[uid]
+	if s == nil {
+		dir := "data/users/" + uid + "/"
+		info, e := os.Stat(dir)
+		if os.IsNotExist(e) {
+			s = &Workspace{dir: dir, account: uid}
+		} else {
+			if e != nil {
+				return nil, e
+			}
+			if !info.IsDir() {
+				return nil, errors.New("invalid workspace")
+			}
+			s, e = readWorkspace(dir, uid)
+			if e != nil {
+				return nil, e
+			}
+		}
+		// Do not cache this synthetic display name as a Web profile.
+	}
+	out := make([]resourceapi.Project, 0)
+	for key := range a.projects(s) {
+		if e := ctx.Err(); e != nil {
+			return nil, e
+		}
+		target, i, t := a.resolve(s, key)
+		if target == nil {
+			continue
+		}
+		role := t.Members[uid].Role
+		switch role {
+		case owner, admin, editor, viewer:
+		default:
+			continue
+		}
+		target.mu.Lock()
+		b := target.boards[i]
+		p := resourceapi.Project{ID: key, Name: b.name, Description: b.description, Role: role, Boards: []resourceapi.Board{{ID: 0, Name: primaryName}}}
+		for j, v := range b.children {
+			p.Boards = append(p.Boards, resourceapi.Board{ID: j + 1, Name: v.name})
+		}
+		target.mu.Unlock()
+		out = append(out, p)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out, nil
+}
+func newResourceCatalog(issuer string, db *sql.DB, a *auth) http.Handler {
+	return resourceapi.NewCatalog(issuer, authkeys.Store{DB: db}, authusers.Store{DB: db}, a.resourceProjects)
+}
+
+// Disabled unless both operator-supplied values are present. Never initializes the authorization DB.
+func registerResourceCatalog(mux *http.ServeMux, a *auth) (*sql.DB, error) {
+	issuer, i := os.LookupEnv("TASKCLOUD_RESOURCE_ISSUER")
+	dsn, d := os.LookupEnv("TASKCLOUD_RESOURCE_AUTH_DSN")
+	if !i && !d {
+		return nil, nil
+	}
+	u, err := url.Parse(issuer)
+	if !i || !d || dsn == "" || err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return nil, errors.New("invalid resource API configuration")
+	}
+	db, err := sql.Open("postgres", dsn)
+	if err != nil {
+		return nil, errors.New("invalid resource API database configuration")
+	}
+	mux.Handle("/api/v1/projects", newResourceCatalog(issuer, db, a))
+	return db, nil
+}

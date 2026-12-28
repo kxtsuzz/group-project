@@ -424,6 +424,9 @@ func loadWorkspace(dir, account string) (*Workspace, error) {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return nil, err
 	}
+	return readWorkspace(dir, account)
+}
+func readWorkspace(dir, account string) (*Workspace, error) {
 	s := &Workspace{dir: dir, account: account}
 	if err := s.readProfile(); err != nil {
 		return nil, err
@@ -461,6 +464,13 @@ func loadWorkspace(dir, account string) (*Workspace, error) {
 
 func main() {
 	a := newAuth()
+	db, err := registerResourceCatalog(http.DefaultServeMux, a)
+	if err != nil {
+		log.Fatal(err)
+	}
+	if db != nil {
+		defer db.Close()
+	}
 	registerNestedBoardRoutes(a)
 	http.Handle("GET /{$}", http.RedirectHandler("/projects", 302))
 	http.HandleFunc("GET /projects/{project}", a.board)

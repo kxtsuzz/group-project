@@ -3,10 +3,10 @@ package main
 import (
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
+
 	"encoding/base64"
 	"encoding/json"
-	"fmt"
+
 	"golang.org/x/oauth2"
 	"html/template"
 	"io"
@@ -245,7 +245,7 @@ func (a *auth) callback(w http.ResponseWriter, r *http.Request) {
 		fail()
 		return
 	}
-	user := fmt.Sprintf("%x", sha256.Sum256([]byte(p.provider+":"+id)))
+	user := legacyWorkspaceID(p.provider, id)
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	space := a.spaces[user]
