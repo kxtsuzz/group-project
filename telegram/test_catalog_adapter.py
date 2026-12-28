@@ -8,7 +8,7 @@ class CatalogCommands(unittest.TestCase):
         projects = [{"id":"a-1","name":"Demo","boards":[{"id":0,"name":"Main"}]}]
         with patch("catalog_adapter.read_projects", return_value=projects) as read:
             self.assertEqual(handle("/projects","origin","secret"), ["Проекты:\nDemo\n/boards a-1"])
-            self.assertEqual(handle("/boards a-1","origin","secret"), ["Доски проекта «Demo»:\n• Main"])
+            self.assertEqual(handle("/boards a-1","origin","secret"), ["Доски проекта «Demo»:\n• Main\n/tasks a-1 0"])
             self.assertEqual(read.call_count,2)
             self.assertNotIn("Demo",handle("/boards a-2","origin","secret")[0])
             self.assertNotIn("secret",handle("/invalid secret","origin","secret")[0])
