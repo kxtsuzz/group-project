@@ -8,10 +8,10 @@ import (
 	"errors"
 	_ "github.com/lib/pq"
 	"kanban/internal/authkeys"
+	"kanban/internal/authsessions"
 	"kanban/internal/authusers"
 	"kanban/internal/resourceapi"
 	"net/http"
-	"net/url"
 	"os"
 	"sort"
 )
@@ -82,8 +82,7 @@ func registerResourceCatalog(mux *http.ServeMux, a *auth) (*sql.DB, error) {
 	if !i && !d {
 		return nil, nil
 	}
-	u, err := url.Parse(issuer)
-	if !i || !d || dsn == "" || err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+	if !i || !d || dsn == "" || !authsessions.ValidIssuer(issuer) {
 		return nil, errors.New("invalid resource API configuration")
 	}
 	db, err := sql.Open("postgres", dsn)

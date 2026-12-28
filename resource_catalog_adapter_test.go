@@ -80,3 +80,15 @@ func TestCatalogConfigurationIsExplicit(t *testing.T) {
 		t.Fatal("expected bearer challenge", w.Code)
 	}
 }
+
+func TestResourceCatalogRejectsNonOriginIssuer(t *testing.T) {
+	t.Setenv("TASKCLOUD_RESOURCE_AUTH_DSN", "postgresql://fixture.invalid/synthetic")
+	for _, issuer := range []string{"https://issuer.example/path", "https://issuer.example#fragment"} {
+		t.Setenv("TASKCLOUD_RESOURCE_ISSUER", issuer)
+		mux := http.NewServeMux()
+		db, err := registerResourceCatalog(mux, &auth{})
+		if err == nil || db != nil {
+			t.Fatalf("accepted invalid issuer %q", issuer)
+		}
+	}
+}
