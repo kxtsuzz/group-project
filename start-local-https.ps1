@@ -41,7 +41,9 @@ Start-CloudPart auth $a
 }
 if(!(Test-CloudListener 8790 "$d\web.exe")){
 $client=[Net.NetworkCredential]::new('',(Get-Content "$d/web.dpapi" | ConvertTo-SecureString)).Password | ConvertFrom-Json
-Start-CloudPart web @{TASKCLOUD_WEB_REDIS_URL="redis://:${rp}@127.0.0.1:16379/1";TASKCLOUD_RESOURCE_ISSUER=$issuer;TASKCLOUD_RESOURCE_AUTH_DSN=$dsn;TASKCLOUD_WEB_CLIENT_ID=$client.id;TASKCLOUD_WEB_CLIENT_SECRET=$client.secret;TASKCLOUD_PORT='8790'}
+$webEnv=@{TASKCLOUD_WEB_REDIS_URL="redis://:${rp}@127.0.0.1:16379/1";TASKCLOUD_RESOURCE_ISSUER=$issuer;TASKCLOUD_RESOURCE_AUTH_DSN=$dsn;TASKCLOUD_WEB_CLIENT_ID=$client.id;TASKCLOUD_WEB_CLIENT_SECRET=$client.secret;TASKCLOUD_PORT='8790'}
+if(Test-Path data/postgres.enabled){$webEnv.TASKCLOUD_WORKSPACE='postgres'}
+Start-CloudPart web $webEnv
 }
 $https=Test-CloudListener 9443 "$d\gateway.exe"
 $callback=Test-CloudListener 8787 "$d\gateway.exe"
