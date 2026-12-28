@@ -13,6 +13,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 
 	"strings"
@@ -63,6 +64,7 @@ func newAuth() *auth {
 	}
 	a := &auth{pending: make(map[string]pendingLogin), sessions: make(map[string]session), spaces: map[string]*Workspace{"local": local}, login: template.Must(template.ParseFiles("login.html"))}
 	http.HandleFunc("GET /login", a.showLogin)
+	http.HandleFunc("GET /home", a.home)
 	http.HandleFunc("GET /avatar.jpg", a.profile)
 	http.HandleFunc("POST /settings", a.profile)
 	a.teams = loadTeams()
@@ -70,7 +72,7 @@ func newAuth() *auth {
 	http.HandleFunc("POST /join/{token}", a.join)
 	http.HandleFunc("GET /projects/{project}/team", a.board)
 	http.HandleFunc("POST /projects/{project}/team", a.board)
-	http.HandleFunc("GET /auth/login", a.start)
+	http.HandleFunc("GET /auth/login", a.showLogin)
 	http.HandleFunc("GET /oauth2/callback/{provider}", a.callback)
 	http.HandleFunc("/logout", a.logout)
 	return a
@@ -180,7 +182,40 @@ func (a *auth) board(w http.ResponseWriter, r *http.Request) {
 	target.handle(w, r, i, space.ui(), a.projects(space), rights, people, a.archiveChoices(space))
 }
 
+func (a *auth) signedIn(r *http.Request) bool {
+	id := readCookie(r, "session_id")
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	s := a.sessions[id]
+	return id != "" && s.space != nil && time.Now().Before(s.expires)
+}
+
+func (a *auth) home(w http.ResponseWriter, r *http.Request) {
+	if !a.signedIn(r) {
+		http.Redirect(w, r, "/login", http.StatusFound)
+		return
+	}
+	a.projectHome(w, r)
+}
+
 func (a *auth) showLogin(w http.ResponseWriter, r *http.Request) {
+	if a.signedIn(r) {
+		http.Redirect(w, r, "/home", http.StatusFound)
+		return
+	}
+	if r.URL.RawQuery != "" {
+		q, err := url.ParseQuery(r.URL.RawQuery)
+		if err == nil && len(q) == 1 && len(q["type"]) == 1 && (q.Get("type") == "github" || q.Get("type") == "yandex") {
+			a.start(w, r)
+			return
+		}
+		http.Redirect(w, r, "/login", http.StatusFound)
+		return
+	}
+	failed := readCookie(r, "login_failed") == "1"
+	if failed {
+		cookie(w, "login_failed", "", -1)
+	}
 	ui := profileUI{Language: "ru"}
 	if readCookie(r, "language") == "en" {
 		ui.Language = "en"
@@ -188,7 +223,7 @@ func (a *auth) showLogin(w http.ResponseWriter, r *http.Request) {
 	if err := a.login.Execute(w, struct {
 		GitHub, Yandex, Failed bool
 		UI                     profileUI
-	}{providerConfig("github") != nil, providerConfig("yandex") != nil, r.URL.Query().Has("failed"), ui}); err != nil {
+	}{providerConfig("github") != nil, providerConfig("yandex") != nil, failed, ui}); err != nil {
 		log.Print(err)
 	}
 }
@@ -215,7 +250,10 @@ func (a *auth) start(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *auth) callback(w http.ResponseWriter, r *http.Request) {
-	fail := func() { http.Redirect(w, r, "/login?failed=1", 303) }
+	fail := func() {
+		cookie(w, "login_failed", "1", 60)
+		http.Redirect(w, r, "/login", 303)
+	}
 	key := readCookie(r, "auth_session_id")
 	q := r.URL.Query()
 	a.mu.Lock()
