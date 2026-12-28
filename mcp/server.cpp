@@ -23,12 +23,28 @@ const std::vector<Tool> tools{
  {"update_task","Change specified fields after user confirmation.",{"project","board","task","confirmed"},{"title","description","due","labels","assignees"},true},
  {"move_task","Move a task to a column on the same board after user confirmation.",{"project","board","task","column","confirmed"},{},true}
 };
-Json schema(const string& k){
+Json fieldType(const string& k){
  if(k=="confirmed")return {{"type","boolean"},{"const",true},{"description","Client has obtained user approval for this exact change."}};
  if(k=="project")return {{"type","string"},{"pattern","^[0-9a-f]{64}-[0-9]+$"},{"maxLength",80}};
  if(k=="board"||k=="task"||k=="column")return {{"type","integer"},{"minimum",k=="task"?1:0},{"maximum",2147483647}};
  if(k=="assignees"||k=="labels")return {{"type","array"},{"items",{{"type","string"}}}};
  return {{"type","string"}};
+}
+Json schema(const string& k){
+ static const Json descriptions = {
+  {"project","Project ID returned by list_projects."},
+  {"board","Board ID from list_boards in the selected project."},
+  {"task","Task ID from list_tasks on the selected board."},
+  {"column","Destination column ID on the selected board."},
+  {"title","Non-empty task title."},
+  {"description","Task details. Send an empty string to clear them."},
+  {"due","Due date in YYYY-MM-DD format. Send an empty string to clear it."},
+  {"labels","Complete list of task labels. Send an empty array to clear them."},
+  {"assignees","Complete list of project member IDs. Send an empty array to unassign everyone."}
+ };
+ Json field=fieldType(k);
+ if(!field.contains("description"))field["description"]=descriptions.at(k);
+ return field;
 }
 Json descriptor(const Tool& t){
  Json props=Json::object();

@@ -40,6 +40,11 @@ def main():
     assert "tools" in by_id[1]["result"]["capabilities"]
     declared = {t["name"]:t for t in by_id["tools"]["result"]["tools"]}
     assert set(declared) == {"list_projects","list_boards","list_tasks","get_task","create_task","update_task","move_task"}
+    for name, tool in declared.items():
+        schema = tool["inputSchema"]
+        for field, spec in schema["properties"].items():
+            assert spec.get("description", "").strip(), (name, field)
+        assert set(schema["required"]) <= schema["properties"].keys(), name
     for key in ("create_task","update_task","move_task"):
         assert "confirmed" in declared[key]["inputSchema"]["required"]
     assert by_id[3]["error"]["code"] == -32602
