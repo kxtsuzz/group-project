@@ -329,6 +329,7 @@ func TestPostgresAdminReads(t *testing.T) {
 	next := exchange(seed.RefreshToken, sec, res, 200, "")
 	exchange(seed.RefreshToken, sec, res, 400, "invalid_grant")
 	exchange(next, sec, res, 200, "")
+	verifyDeviceGlue(t, ctx, clients, sessions, signer, keys, u.ID, issuer, now)
 
 	if _, e := db.ExecContext(ctx, "UPDATE auth_users SET active=false WHERE user_id=$1", other.ID); e != nil {
 		t.Fatal("synthetic blocked target fixture failed")
