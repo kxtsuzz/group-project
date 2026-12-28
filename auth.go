@@ -109,7 +109,7 @@ func cookie(w http.ResponseWriter, name, value string, seconds int) {
 	http.SetCookie(w, &http.Cookie{Name: name, Value: value, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: seconds})
 }
 func (a *auth) board(w http.ResponseWriter, r *http.Request) {
-	if r.Method == "POST" && strings.HasPrefix(strings.ToLower(r.Header.Get("Content-Type")), "multipart/form-data") {
+	if r.Method == "POST" && !strings.HasSuffix(r.Pattern, "/archive") && !strings.HasSuffix(r.Pattern, "/restore") && strings.HasPrefix(strings.ToLower(r.Header.Get("Content-Type")), "multipart/form-data") {
 		if !parseUpload(w, r) {
 			return
 		}
@@ -139,7 +139,7 @@ func (a *auth) board(w http.ResponseWriter, r *http.Request) {
 		uiError(w, r, "Нет доступа к проекту", 403)
 		return
 	}
-	if r.PathValue("board") == "" && strings.HasSuffix(r.URL.Path, "/archive") {
+	if r.Pattern == "POST /projects/{project}/archive" {
 		if r.Method != "POST" || target != space || t.Members[space.user()].Role != owner {
 			uiError(w, r, "Недостаточно прав", 403)
 			return

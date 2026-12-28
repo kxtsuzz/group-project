@@ -9,6 +9,11 @@ import (
 func registerNestedBoardRoutes(a *auth) {
 	const boards = "/projects/{project}/boards"
 	const board = boards + "/{board}"
+	for _, prefix := range []string{"/projects/{project}", board} {
+		http.HandleFunc("GET "+prefix+"/tasks/archived", a.board)
+		http.HandleFunc("POST "+prefix+"/tasks/{id}/archive", a.board)
+		http.HandleFunc("POST "+prefix+"/tasks/{id}/restore", a.board)
+	}
 	http.HandleFunc("POST "+boards, a.board)
 	http.HandleFunc("GET "+board, a.board)
 	for _, suffix := range []string{"/columns", "/tasks", "/tasks/{id}/edit", "/tasks/{id}/move"} {

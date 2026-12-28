@@ -15,6 +15,8 @@ import (
 )
 
 type Task struct {
+	Archived           bool       `json:"Archived,omitempty"`
+	ArchivedAt         *time.Time `json:"ArchivedAt,omitempty"`
 	Files              []Attachment
 	ID                 int
 	Title, Description string
@@ -140,6 +142,14 @@ func (s *Workspace) handle(w http.ResponseWriter, r *http.Request, i int, ui pro
 			b.changeColumn(w, r)
 			return
 		}
+		if !rights.Edit {
+			uiError(w, r, "Недостаточно прав для изменения проекта", 403)
+			return
+		}
+		if strings.HasSuffix(r.URL.Path, "/archive") || strings.HasSuffix(r.URL.Path, "/restore") {
+			b.transition(w, r, false)
+			return
+		}
 		b.change(w, r, people)
 		return
 	}
@@ -149,6 +159,11 @@ func (s *Workspace) handle(w http.ResponseWriter, r *http.Request, i int, ui pro
 	columns := b.columns
 	tasks := append([]Task(nil), b.tasks...)
 	s.mu.Unlock()
+	if strings.HasSuffix(r.URL.Path, "/tasks/archived") {
+		renderTaskArchive(w, r, ui, rights, boardTitle, primary.name, columns, tasks)
+		return
+	}
+	archiveCount := 0
 	order := make([]int, 0, len(columns))
 	for id, name := range columns {
 		if id != doneID && name != "" {
@@ -162,6 +177,10 @@ func (s *Workspace) handle(w http.ResponseWriter, r *http.Request, i int, ui pro
 	total := 0
 	for _, task := range tasks {
 		if task.ID == 0 {
+			continue
+		}
+		if task.Archived {
+			archiveCount++
 			continue
 		}
 		total++
@@ -185,7 +204,8 @@ func (s *Workspace) handle(w http.ResponseWriter, r *http.Request, i int, ui pro
 		BoardID        int
 		BoardChoices   []boardChoice
 		BoardTitle     string
-	}{columns, groups, total, names, r.PathValue("project"), order, order[len(order)-1], ui, rights, people, description, choices, boardBaseFor(r), boardID, boardChoices, boardTitle}); err != nil {
+		ArchiveCount   int
+	}{columns, groups, total, names, r.PathValue("project"), order, order[len(order)-1], ui, rights, people, description, choices, boardBaseFor(r), boardID, boardChoices, boardTitle, archiveCount}); err != nil {
 		log.Print(err)
 	}
 }
@@ -231,7 +251,7 @@ func (b *Board) changeColumn(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		for _, t := range b.tasks {
-			if t.ID != 0 && t.Column == id {
+			if t.ID != 0 && !t.Archived && t.Column == id {
 				uiError(w, r, "Сначала перенеси задачи в другую колонку", 409)
 				return
 			}
@@ -266,28 +286,30 @@ func (b *Board) change(w http.ResponseWriter, r *http.Request, people map[string
 		uiError(w, r, "Ошибка формы", 400)
 		return
 	}
+	var err error
+	next := append([]Task(nil), b.tasks...)
+	id := len(next) + 1
+	if raw := r.PathValue("id"); raw != "" {
+		id, err = strconv.Atoi(raw)
+		if err != nil || id < 1 || id > len(next) || strconv.Itoa(id) != raw || next[id-1].ID != id || next[id-1].Archived {
+			uiError(w, r, "Задача не найдена", 404)
+			return
+		}
+	}
+	if r.PostForm.Get("action") == "delete" {
+		if !strings.HasSuffix(r.URL.Path, "/edit") {
+			uiError(w, r, "Ошибка формы", 400)
+			return
+		}
+		b.transition(w, r, true)
+		return
+	}
 	col, err := strconv.Atoi(r.PostForm.Get("column"))
 	if err != nil || col < 0 || col >= len(b.columns) || b.columns[col] == "" {
 		uiError(w, r, "Выбери колонку", 400)
 		return
 	}
-	next := append([]Task(nil), b.tasks...)
-	id := len(next) + 1
-	if raw := r.PathValue("id"); raw != "" {
-		id, err = strconv.Atoi(raw)
-		if err != nil || id < 1 || id > len(next) || next[id-1].ID == 0 {
-			uiError(w, r, "Задача не найдена", 404)
-			return
-		}
-	}
-	remove := r.PostForm.Get("action") == "delete"
-	if remove {
-		if id > len(next) {
-			uiError(w, r, "Задача не найдена", 404)
-			return
-		}
-		next[id-1] = Task{}
-	} else if strings.HasSuffix(r.URL.Path, "/move") {
+	if strings.HasSuffix(r.URL.Path, "/move") {
 		next[id-1].Column = col
 	} else {
 		title := strings.TrimSpace(r.PostForm.Get("title"))
@@ -338,10 +360,6 @@ func (b *Board) change(w http.ResponseWriter, r *http.Request, people map[string
 		return
 	}
 	b.tasks = next
-	if remove {
-		http.Redirect(w, r, boardBaseFor(r), 303)
-		return
-	}
 	http.Redirect(w, r, boardBaseFor(r)+"#task-"+strconv.Itoa(id), http.StatusSeeOther)
 }
 

@@ -116,7 +116,7 @@ func (a *auth) lookupFile(r *http.Request) (string, Attachment, bool) {
 		return "", Attachment{}, false
 	}
 	id, err := strconv.Atoi(r.PathValue("id"))
-	if err == nil && id > 0 && id <= len(b.tasks) && b.tasks[id-1].ID == id {
+	if err == nil && id > 0 && id <= len(b.tasks) && b.tasks[id-1].ID == id && !b.tasks[id-1].Archived {
 		for _, f := range b.tasks[id-1].Files {
 			if f.ID == r.PathValue("file") && filepath.IsLocal(f.ID) {
 				return filepath.Join(b.path+".files", f.ID), f, true
