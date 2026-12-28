@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"io"
 	"kanban/internal/authusers"
@@ -110,7 +111,7 @@ func TestTwoWorkspaceServers(t *testing.T) {
 	b, _ := start("0")
 	client := http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	project := "/projects/" + legacyWorkspaceID("github", user) + "-0"
-	request := func(addr, path, body string, want int) string {
+	request := func(t *testing.T, addr, path, body string, want int) string {
 		t.Helper()
 		method := "GET"
 		if body != "" {
@@ -134,16 +135,51 @@ func TestTwoWorkspaceServers(t *testing.T) {
 		}
 		return string(data)
 	}
-	request(b, project, "", 200)
-	request(a, project+"/tasks", "title=CreatedOnA&column=0", 303)
-	if !strings.Contains(request(b, project, "", 200), "CreatedOnA") {
+	request(t, b, project, "", 200)
+	request(t, a, project+"/tasks", "title=CreatedOnA&column=0", 303)
+	if !strings.Contains(request(t, b, project, "", 200), "CreatedOnA") {
 		t.Fatal("B missed A create")
 	}
-	request(b, project+"/tasks/1/edit", "title=EditedOnB&column=1", 303)
-	if !strings.Contains(request(a, project, "", 200), "EditedOnB") {
+	request(t, b, project+"/tasks/1/edit", "title=EditedOnB&column=1", 303)
+	if !strings.Contains(request(t, a, project, "", 200), "EditedOnB") {
 		t.Fatal("A missed B edit")
 	}
-	request(b, "/logout", "logout=1", 302)
-	request(a, project, "", 302)
-	request(a, project+"/tasks", "title=Denied&column=0", 302)
+	const total = 12
+	name := func(i int) string { return fmt.Sprintf("Concurrent-%02d", i) }
+	nodes := []string{a, b}
+	t.Run("concurrent", func(t *testing.T) {
+		for i := range total {
+			t.Run(name(i), func(t *testing.T) {
+				t.Parallel()
+				request(t, nodes[i%2], project+"/tasks", "title="+name(i)+"&column=0", 303)
+			})
+		}
+	})
+	for _, addr := range nodes {
+		html := request(t, addr, project, "", 200)
+		for i := range total {
+			if !strings.Contains(html, name(i)) {
+				t.Fatalf("missing %s after concurrent writes", name(i))
+			}
+		}
+	}
+	var raw []byte
+	key := "data/users/" + legacyWorkspaceID("github", user) + "/board.json"
+	if err := db.QueryRowContext(ctx, "SELECT body FROM taskcloud_workspace_documents WHERE key=$1", key).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	var cards []Task
+	if json.Unmarshal(raw, &cards) != nil || len(cards) != total+1 || cards[0].Title != "EditedOnB" {
+		t.Fatal("unexpected persisted cards")
+	}
+	seen := map[string]bool{}
+	for i, card := range cards {
+		if card.ID != i+1 || seen[card.Title] {
+			t.Fatal("duplicate title or invalid saved ID")
+		}
+		seen[card.Title] = true
+	}
+	request(t, b, "/logout", "logout=1", 302)
+	request(t, a, project, "", 302)
+	request(t, a, project+"/tasks", "title=Denied&column=0", 302)
 }
