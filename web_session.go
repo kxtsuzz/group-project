@@ -35,7 +35,7 @@ func (o *webOAuth) session(ctx context.Context, id string) (webSession, error) {
 	if generation != s.Generation {
 		return s, redis.Nil
 	}
-	if time.Now().Unix() < s.Expires {
+	if time.Now().Unix()+60 < s.Expires {
 		return s, nil
 	}
 	lock, owner := "refresh:"+id, randomID()
@@ -73,8 +73,13 @@ func (o *webOAuth) session(ctx context.Context, id string) (webSession, error) {
 	if current != raw {
 		return readRotatedSession(current, s.UserID)
 	}
-	next, e := o.tokens(ctx, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {s.RefreshToken}, "resource": {o.issuer}, "client_id": {o.id}, "client_secret": {o.secret}})
+	resource := s.Resource
+	if resource == "" {
+		resource = o.issuer
+	}
+	next, e := o.tokens(ctx, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {s.RefreshToken}, "resource": {resource}, "client_id": {o.id}, "client_secret": {o.secret}})
 	if errors.Is(e, authsessions.ErrInvalidGrant) {
+		unlockRefresh.Run(ctx, o.db, []string{key}, raw)
 		return s, redis.Nil
 	}
 	if e != nil {
@@ -98,7 +103,7 @@ func (o *webOAuth) session(ctx context.Context, id string) (webSession, error) {
 
 func readRotatedSession(raw, subject string) (webSession, error) {
 	var next webSession
-	if json.Unmarshal([]byte(raw), &next) != nil || next.UserID != subject || next.Expires <= time.Now().Unix() {
+	if json.Unmarshal([]byte(raw), &next) != nil || next.UserID != subject || next.Expires <= time.Now().Unix()+60 {
 		return webSession{}, redis.Nil
 	}
 	return next, nil

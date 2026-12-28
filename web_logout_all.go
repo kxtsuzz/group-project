@@ -22,11 +22,15 @@ func (o *webOAuth) revokeAll(r *http.Request) {
 	if o.db.Set(ctx, "generation:"+s.UserID, randomID(), authsessions.RefreshTTL+time.Hour).Err() != nil {
 		return
 	}
+	access, e := o.forAudience(ctx, id, s, o.issuer)
+	if e != nil {
+		return
+	}
 	req, e := http.NewRequestWithContext(ctx, "POST", o.issuer+"/users/me/logout", nil)
 	if e != nil {
 		return
 	}
-	req.Header.Set("Authorization", "Bearer "+s.AccessToken)
+	req.Header.Set("Authorization", "Bearer "+access)
 	res, e := o.client.Do(req)
 	if e == nil {
 		res.Body.Close()

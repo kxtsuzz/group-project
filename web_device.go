@@ -77,7 +77,7 @@ func (o *webOAuth) deviceAPI(ctx context.Context, path string, post url.Values, 
 func (a *auth) startDevice(w http.ResponseWriter, r *http.Request) {
 	o := a.web
 	verifier := oauth2.GenerateVerifier()
-	form := url.Values{"client_id": {o.id}, "client_secret": {o.secret}, "scope": {"core:read:write"}, "resource": {o.issuer}, "code_challenge": {oauth2.S256ChallengeFromVerifier(verifier)}, "code_challenge_method": {"S256"}}
+	form := url.Values{"client_id": {o.id}, "client_secret": {o.secret}, "scope": {"core:read:write"}, "resource": {coreAudience}, "code_challenge": {oauth2.S256ChallengeFromVerifier(verifier)}, "code_challenge_method": {"S256"}}
 	var codes struct {
 		Device   string `json:"device_code"`
 		User     string `json:"user_code"`
@@ -161,7 +161,7 @@ func (a *auth) webPoll(w http.ResponseWriter, r *http.Request) {
 		reply(500, "error", "server_error", "")
 		return
 	}
-	s, e := o.tokens(ctx, url.Values{"grant_type": {deviceGrant}, "client_id": {o.id}, "client_secret": {o.secret}, "resource": {o.issuer}, "device_code": {d.DeviceCode}, "code_verifier": {d.Verifier}})
+	s, e := o.tokens(ctx, url.Values{"grant_type": {deviceGrant}, "client_id": {o.id}, "client_secret": {o.secret}, "resource": {coreAudience}, "device_code": {d.DeviceCode}, "code_verifier": {d.Verifier}})
 	switch e {
 	case deviceError("authorization_pending"):
 		reply(200, "status", "pending", "")
@@ -232,7 +232,10 @@ func (a *auth) deviceForm(w http.ResponseWriter, r *http.Request) {
 		path += "?user_code=" + url.QueryEscape(code)
 	}
 	var details authstate.Confirmation
-	e = o.deviceAPI(r.Context(), path, post, s.AccessToken, &details)
+	access, e := o.forAudience(r.Context(), id, s, o.issuer)
+	if e == nil {
+		e = o.deviceAPI(r.Context(), path, post, access, &details)
+	}
 	if e == deviceError("invalid") {
 		input.Message = "invalid"
 		input.render(w, r, 200)

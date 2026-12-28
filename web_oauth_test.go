@@ -39,9 +39,21 @@ func TestWebOAuth(t *testing.T) {
 		return authkeys.SigningKey{KID: "web", Algorithm: "RS256", PrivatePEM: private, IsActive: true}, nil
 	}}
 	mux.Handle("/oauth2/jwks", authkeys.NewJWKSHandler(testWebKeys{{KID: "web", PEM: public}}))
-	var rotations atomic.Int32
+	var rotations, exchanges atomic.Int32
 	mux.HandleFunc("/oauth2/token", func(w http.ResponseWriter, r *http.Request) {
-		if r.PostFormValue("client_secret") != "secret" || r.PostFormValue("client_id") != "web" || r.PostFormValue("resource") != srv.URL {
+		if r.PostFormValue("grant_type") == exchangeGrant {
+			exchanges.Add(1)
+			if r.PostFormValue("subject_token") == "" || r.PostFormValue("subject_token_type") != accessTokenType || r.PostFormValue("resource") != srv.URL || r.PostFormValue("client_secret") != "secret" {
+				t.Error("wrong exchange form")
+			}
+			access, err := signer.Sign(r.Context(), authsessions.Grant{UserID: "user", ClientID: "web", Resource: srv.URL, Scopes: []string{"core:read:write"}}, time.Now())
+			if err != nil {
+				t.Error(err)
+			}
+			json.NewEncoder(w).Encode(map[string]any{"access_token": access, "issued_token_type": accessTokenType, "expires_in": 300, "token_type": "Bearer", "scope": "core:read:write"})
+			return
+		}
+		if r.PostFormValue("client_secret") != "secret" || r.PostFormValue("client_id") != "web" || r.PostFormValue("resource") != coreAudience {
 			t.Error("wrong client or resource")
 		}
 		code := r.PostFormValue("code")
@@ -53,7 +65,7 @@ func TestWebOAuth(t *testing.T) {
 		} else if oauth2.S256ChallengeFromVerifier(r.PostFormValue("code_verifier")) != code && code != "invalid" {
 			t.Error("wrong verifier")
 		}
-		access, err := signer.Sign(r.Context(), authsessions.Grant{UserID: "user", ClientID: "web", Resource: srv.URL, Scopes: []string{"core:read:write"}}, time.Now())
+		access, err := signer.Sign(r.Context(), authsessions.Grant{UserID: "user", ClientID: "web", Resource: coreAudience, Scopes: []string{"core:read:write"}}, time.Now())
 		if err != nil {
 			t.Error(err)
 		}
@@ -81,7 +93,7 @@ func TestWebOAuth(t *testing.T) {
 				w := httptest.NewRecorder()
 				a.showLogin(w, r)
 				loc, e := w.Result().Location()
-				if e != nil || loc.Scheme+"://"+loc.Host != srv.URL || loc.Path != "/oauth2/authorize" || loc.Query().Get("idp_hint") != provider || loc.Query().Get("redirect_uri") != srv.URL+"/login/callback" || loc.Query().Has("client_secret") {
+				if e != nil || loc.Scheme+"://"+loc.Host != srv.URL || loc.Path != "/oauth2/authorize" || loc.Query().Get("resource") != coreAudience || loc.Query().Get("idp_hint") != provider || loc.Query().Get("redirect_uri") != srv.URL+"/login/callback" || loc.Query().Has("client_secret") {
 					t.Fatal("wrong authorization redirect")
 				}
 				c := w.Result().Cookies()[0]
@@ -143,7 +155,21 @@ func TestWebOAuth(t *testing.T) {
 			if json.Unmarshal([]byte(raw), &s) != nil || s.UserID != "user" || s.RefreshToken != "refresh" {
 				t.Fatal("session not persisted")
 			}
-			s.Expires = 1
+			exchanges.Store(0)
+			for range 2 {
+				as, err := o.forAudience(t.Context(), sid.Value, s, srv.URL)
+				if err != nil || as == "" || as == s.AccessToken {
+					t.Fatal("exchange failed", err)
+				}
+				s, err = o.session(t.Context(), sid.Value)
+				if err != nil || s.AuthorizationToken != as {
+					t.Fatal("exchange cache failed")
+				}
+			}
+			if exchanges.Load() != 1 {
+				t.Fatal("expected one exchange")
+			}
+			s.Expires = time.Now().Unix() + 50
 			b, _ := json.Marshal(s)
 			server.Set("session:"+sid.Value, string(b))
 			rotations.Store(0)
@@ -153,7 +179,7 @@ func TestWebOAuth(t *testing.T) {
 			for range 4 {
 				go func() {
 					refreshed, err := o.session(ctx, sid.Value)
-					results <- err == nil && refreshed.Expires > time.Now().Unix()
+					results <- err == nil && refreshed.AuthorizationToken == "" && refreshed.Expires > time.Now().Unix()+60
 				}()
 			}
 			for range 4 {

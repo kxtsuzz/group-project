@@ -27,7 +27,10 @@ type webOAuth struct {
 }
 type loginAttempt struct{ State, Verifier, Provider string }
 type webSession struct {
-	Generation string `json:"generation,omitempty"`
+	Resource            string `json:"resource,omitempty"`
+	AuthorizationToken  string `json:"access_token_as,omitempty"`
+	AuthorizationExpiry int64  `json:"expires_at_as,omitempty"`
+	Generation          string `json:"generation,omitempty"`
 	authsessions.Pair
 	UserID  string `json:"user_id"`
 	Scope   string `json:"scope"`
@@ -91,13 +94,13 @@ func (o *webOAuth) start(w http.ResponseWriter, r *http.Request, provider string
 		w.WriteHeader(503)
 		return
 	}
-	q := url.Values{"client_id": {o.id}, "response_type": {"code"}, "redirect_uri": {o.issuer + "/login/callback"}, "scope": {"core:read:write"}, "resource": {o.issuer}, "state": {attempt.State}, "code_challenge": {oauth2.S256ChallengeFromVerifier(attempt.Verifier)}, "code_challenge_method": {"S256"}, "idp_hint": {provider}}
+	q := url.Values{"client_id": {o.id}, "response_type": {"code"}, "redirect_uri": {o.issuer + "/login/callback"}, "scope": {"core:read:write"}, "resource": {coreAudience}, "state": {attempt.State}, "code_challenge": {oauth2.S256ChallengeFromVerifier(attempt.Verifier)}, "code_challenge_method": {"S256"}, "idp_hint": {provider}}
 	webCookie(w, "auth_session_id", id, 600)
 	http.Redirect(w, r, o.issuer+"/oauth2/authorize?"+q.Encode(), 302)
 }
 
 func (o *webOAuth) exchange(ctx context.Context, code, verifier string) (webSession, error) {
-	form := url.Values{"code": {code}, "grant_type": {"authorization_code"}, "client_id": {o.id}, "client_secret": {o.secret}, "code_verifier": {verifier}, "redirect_uri": {o.issuer + "/login/callback"}, "resource": {o.issuer}}
+	form := url.Values{"code": {code}, "grant_type": {"authorization_code"}, "client_id": {o.id}, "client_secret": {o.secret}, "code_verifier": {verifier}, "redirect_uri": {o.issuer + "/login/callback"}, "resource": {coreAudience}}
 	return o.tokens(ctx, form)
 }
 func (o *webOAuth) tokens(ctx context.Context, form url.Values) (webSession, error) {
@@ -126,10 +129,22 @@ func (o *webOAuth) tokens(ctx context.Context, form url.Values) (webSession, err
 	}
 	var token struct {
 		authsessions.Pair
-		Type  string `json:"token_type"`
-		Scope string `json:"scope"`
+		Type   string `json:"token_type"`
+		Scope  string `json:"scope"`
+		Issued string `json:"issued_token_type"`
 	}
-	if json.NewDecoder(io.LimitReader(res.Body, 65536)).Decode(&token) != nil || token.Type != "Bearer" || token.RefreshToken == "" || token.ExpiresIn != 300 || token.Scope != "core:read:write" {
+	if json.NewDecoder(io.LimitReader(res.Body, 65536)).Decode(&token) != nil || token.Type != "Bearer" || token.ExpiresIn != 300 || token.Scope != "core:read:write" {
+		return s, authsessions.ErrInvalidInput
+	}
+	if form.Get("grant_type") == exchangeGrant {
+		if token.Issued != accessTokenType || token.RefreshToken != "" {
+			return s, authsessions.ErrInvalidInput
+		}
+	} else if token.RefreshToken == "" {
+		return s, authsessions.ErrInvalidInput
+	}
+	audience := form.Get("resource")
+	if audience != coreAudience && audience != o.issuer {
 		return s, authsessions.ErrInvalidInput
 	}
 	keysReq, e := http.NewRequestWithContext(ctx, "GET", o.issuer+"/oauth2/jwks", nil)
@@ -150,11 +165,11 @@ func (o *webOAuth) tokens(ctx context.Context, form url.Values) (webSession, err
 		return s, e
 	}
 	now := time.Now()
-	claims, e := authsessions.VerifyAccess(token.AccessToken, o.issuer, o.issuer, now, keys)
+	claims, e := authsessions.VerifyAccess(token.AccessToken, o.issuer, audience, now, keys)
 	if e != nil || claims.Subject == "" || claims.ClientID != o.id || claims.Scope != token.Scope {
 		return s, authsessions.ErrInvalidInput
 	}
-	return webSession{Pair: token.Pair, UserID: claims.Subject, Scope: token.Scope, Created: now.Unix(), Expires: claims.ExpiresAt}, nil
+	return webSession{Resource: audience, Pair: token.Pair, UserID: claims.Subject, Scope: token.Scope, Created: now.Unix(), Expires: claims.ExpiresAt}, nil
 }
 
 func (a *auth) webCallback(w http.ResponseWriter, r *http.Request) {
