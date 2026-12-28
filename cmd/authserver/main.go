@@ -1,0 +1,69 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"time"
+
+	_ "github.com/lib/pq"
+	"kanban/internal/authkeys"
+)
+
+func run(ctx context.Context) error {
+	dsn := os.Getenv("TASKCLOUD_AUTH_DATABASE_URL")
+	if dsn == "" {
+		return errors.New("set TASKCLOUD_AUTH_DATABASE_URL to a dedicated PostgreSQL database")
+	}
+	db, err := sql.Open("postgres", dsn)
+	if err != nil {
+		return errors.New("invalid database configuration")
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(8)
+	db.SetMaxIdleConns(2)
+	store := authkeys.Store{DB: db}
+	initCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	err = store.Initialize(initCtx)
+	cancel()
+	if err != nil {
+		// Driver errors may contain connection details. Never log the DSN or key material.
+		return errors.New("signing keys could not be initialized; check database connectivity, schema permissions and key state")
+	}
+
+	mux := http.NewServeMux()
+	mux.Handle("/oauth2/jwks", authkeys.NewJWKSHandler(store))
+	addr := os.Getenv("TASKCLOUD_AUTH_ADDR")
+	if addr == "" {
+		addr = "127.0.0.1:8788"
+	}
+	server := &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 5 * time.Second, WriteTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second}
+	done := make(chan error, 1)
+	go func() { done <- server.ListenAndServe() }()
+	select {
+	case err := <-done:
+		if !errors.Is(err, http.ErrServerClosed) {
+			return err
+		}
+	case <-ctx.Done():
+		shutdown, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		if err := server.Shutdown(shutdown); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	if err := run(ctx); err != nil {
+		log.Print(err)
+		os.Exit(1)
+	}
+}
