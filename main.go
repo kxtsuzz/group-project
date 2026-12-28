@@ -133,6 +133,14 @@ func (s *Workspace) handle(w http.ResponseWriter, r *http.Request, i int, ui pro
 			primary.createChild(w, r)
 			return
 		}
+		if strings.HasSuffix(r.URL.Path, "/rename") {
+			if !rights.Manage {
+				uiError(w, r, "Недостаточно прав для изменения проекта", 403)
+				return
+			}
+			s.renameProject(w, r, i)
+			return
+		}
 		if strings.HasSuffix(r.URL.Path, "/description") {
 			if !rights.Manage {
 				uiError(w, r, "Недостаточно прав для изменения проекта", http.StatusForbidden)
@@ -228,8 +236,9 @@ func (s *Workspace) handle(w http.ResponseWriter, r *http.Request, i int, ui pro
 		BoardTitle         string
 		ArchiveCount       int
 		ColumnArchiveCount int
+		ProjectName        string
 		OrderCSV           string
-	}{columns, groups, total, names, r.PathValue("project"), order, order[len(order)-1], ui, rights, people, description, choices, boardBaseFor(r), boardID, boardChoices, boardTitle, archiveCount, columnArchiveCount, columnCSV(order)}); err != nil {
+	}{columns, groups, total, names, r.PathValue("project"), order, order[len(order)-1], ui, rights, people, description, choices, boardBaseFor(r), boardID, boardChoices, boardTitle, archiveCount, columnArchiveCount, primary.name, columnCSV(order)}); err != nil {
 		log.Print(err)
 	}
 }
@@ -433,6 +442,7 @@ func main() {
 	http.HandleFunc("POST /projects", a.board)
 	http.HandleFunc("POST /projects/{project}/columns", a.board)
 	http.HandleFunc("POST /projects/{project}/description", a.board)
+	http.HandleFunc("POST /projects/{project}/rename", a.board)
 	http.HandleFunc("GET /board.css", func(w http.ResponseWriter, r *http.Request) { http.ServeFile(w, r, "board.css") })
 	http.HandleFunc("POST /projects/{project}/tasks", a.board)
 	http.HandleFunc("GET /projects/{project}/tasks/{id}/files/{file}", a.download)

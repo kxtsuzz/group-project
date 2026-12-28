@@ -85,6 +85,7 @@ func (a *auth) resolve(s *Workspace, key string) (*Workspace, int, team) {
 	if t.Members == nil {
 		t = team{target.boards[i].name, map[string]member{uid: {s.account, owner}}, map[string]invitation{}}
 	}
+	t.Name = target.boards[i].name
 	return target, i, t
 }
 
@@ -98,10 +99,11 @@ func (a *auth) projects(s *Workspace) map[string]string {
 	for key, t := range a.teams {
 		m := t.Members[s.user()]
 		if m.Role != "" && m.Role != owner {
-			if x, _, _ := a.resolve(s, key); x == nil {
+			x, i, _ := a.resolve(s, key)
+			if x == nil {
 				continue
 			}
-			result[key] = t.Name + " · " + s.ui().T("общий")
+			result[key] = x.boards[i].name + " · " + s.ui().T("общий")
 		}
 	}
 	return result
@@ -245,7 +247,8 @@ func (a *auth) join(w http.ResponseWriter, r *http.Request) {
 		if ws == nil {
 			continue
 		}
-		if x, _, _ := a.resolve(ws, key); x != ws {
+		x, i, _ := a.resolve(ws, key)
+		if x != ws {
 			continue
 		}
 		if s == nil {
@@ -270,7 +273,7 @@ func (a *auth) join(w http.ResponseWriter, r *http.Request) {
 		joinPage.Execute(w, struct {
 			Name, Role, Account, Issuer string
 			UI                          profileUI
-		}{t.Name, v.Role, s.account, t.Members[v.Issuer].Name, s.ui()})
+		}{x.boards[i].name, v.Role, s.account, t.Members[v.Issuer].Name, s.ui()})
 		return
 	}
 	uiError(w, r, "Ссылка использована, отменена или устарела. Попроси новое приглашение.", 410)
