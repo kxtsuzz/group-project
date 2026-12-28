@@ -1,5 +1,18 @@
 # TaskCloud
 
+## Вход на сайт через сервер TaskCloud (WEB-09–11)
+
+Обычный запуск на порту 8787 сохраняет прямой вход через провайдеров. Чтобы включить серверный вход, задайте веб-приложению следующие переменные.
+
+- `TASKCLOUD_WEB_REDIS_URL` включает новый режим. Нужен закрытый Redis 6.2 или новее с поддержкой GETDEL. Используйте отдельную базу для сессий сайта.
+- `TASKCLOUD_RESOURCE_ISSUER` должен совпадать с `TASKCLOUD_AUTH_ISSUER`. Это общий внешний HTTPS-адрес сайта и сервера авторизации без пути и завершающего слеша.
+- `TASKCLOUD_RESOURCE_AUTH_DSN` даёт доступ к данным пользователей в PostgreSQL. Сайт сопоставляет проверенный идентификатор с прежним аккаунтом по провайдеру и его идентификатору.
+- `TASKCLOUD_WEB_CLIENT_ID` и `TASKCLOUD_WEB_CLIENT_SECRET` относятся к зарегистрированному конфиденциальному клиенту TaskCloud. Нужны разрешения `authorization_code`, `refresh_token`, область `core:read:write` и точный адрес возврата `https://<домен>/login/callback`.
+
+На HTTPS-прокси сохраните исходный Host. Пути `/oauth2/*`, `/.well-known/oauth-authorization-server` и `/users/*` направьте на сервер авторизации. Пути `/login`, `/login/callback`, `/home` и доски направьте на веб-приложение. Для провайдеров остаются отдельные адреса `/oauth2/callback/github` и `/oauth2/callback/yandex`. Настройте оба провайдера на сервере авторизации.
+
+Запустите `test-login.cmd` или `go test . -run TestWebOAuth -count=1 -v`. В тесте сайт общается с локальным HTTPS-сервером и проверяет подпись токена. Используются тестовые аккаунты и имитация Redis. Проверка рабочего окружения требует входа в браузере через каждый настроенный сервис.
+
 ## Как проверить настройки авторизации (AUT-06)
 
 При заданном `TASKCLOUD_AUTH_ISSUER` сервер `cmd/authserver` отдаёт JSON по адресу `GET /.well-known/oauth-authorization-server`. Для запуска нужна отдельная PostgreSQL в `TASKCLOUD_AUTH_DATABASE_URL`. Адрес для локальной проверки по умолчанию — http://127.0.0.1:8788/.well-known/oauth-authorization-server.
