@@ -49,6 +49,16 @@ func TestJWKSPublishesAllPublicKeys(t *testing.T) {
 		t.Fatalf("Content-Type: %q", typ)
 	}
 	var payload map[string][]map[string]string
+	parsed, parseErr := ParseJWKS(recorder.Body.Bytes())
+	if parseErr != nil || !reflect.DeepEqual(parsed, records) {
+		t.Fatal("published keys did not round trip")
+	}
+	if _, err := ParseJWKS([]byte(`{"keys":[]}`)); err == nil {
+		t.Fatal("accepted empty key set")
+	}
+	if _, err := ParseJWKS([]byte(strings.ReplaceAll(recorder.Body.String(), "current", "old"))); err == nil {
+		t.Fatal("accepted duplicate key id")
+	}
 	if err := json.Unmarshal(recorder.Body.Bytes(), &payload); err != nil {
 		t.Fatal(err)
 	}
