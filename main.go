@@ -475,6 +475,14 @@ func main() {
 	if db != nil {
 		defer db.Close()
 	}
+	a.web, err = configureWebOAuth(db)
+	if err != nil {
+		log.Fatal(err)
+	}
+	if a.web != nil {
+		defer a.web.db.Close()
+		baseURL = a.web.issuer
+	}
 	closePG, err := registerPGCore(http.DefaultServeMux)
 	if err != nil {
 		log.Fatal(err)

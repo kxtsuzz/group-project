@@ -30,6 +30,7 @@ type session struct {
 	expires time.Time
 }
 type auth struct {
+	web      *webOAuth
 	teams    map[string]team
 	mu       sync.Mutex
 	pending  map[string]pendingLogin
@@ -73,13 +74,17 @@ func newAuth() *auth {
 	http.HandleFunc("GET /projects/{project}/team", a.board)
 	http.HandleFunc("POST /projects/{project}/team", a.board)
 	http.HandleFunc("GET /auth/login", a.showLogin)
-	http.HandleFunc("GET /oauth2/callback/{provider}", a.callback)
+	if _, enabled := os.LookupEnv("TASKCLOUD_WEB_REDIS_URL"); enabled {
+		http.HandleFunc("GET /login/callback", a.webCallback)
+	} else {
+		http.HandleFunc("GET /oauth2/callback/{provider}", a.callback)
+	}
 	http.HandleFunc("/logout", a.logout)
 	return a
 }
 
 func (a *auth) serve(w http.ResponseWriter, r *http.Request) {
-	if r.Host != host {
+	if (a.web == nil && r.Host != host) || (a.web != nil && "https://"+r.Host != a.web.issuer) {
 		http.Error(w, "Открой "+baseURL, 400)
 		return
 	}
@@ -99,6 +104,9 @@ func (a *auth) serve(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	a.mu.Unlock()
+	if a.web != nil && !a.webRequest(w, r) {
+		return
+	}
 	serveWebRoutes(http.DefaultServeMux, w, r)
 }
 func readCookie(r *http.Request, name string) string {
@@ -223,7 +231,7 @@ func (a *auth) showLogin(w http.ResponseWriter, r *http.Request) {
 	if err := a.login.Execute(w, struct {
 		GitHub, Yandex, Failed bool
 		UI                     profileUI
-	}{providerConfig("github") != nil, providerConfig("yandex") != nil, failed, ui}); err != nil {
+	}{a.web != nil || providerConfig("github") != nil, a.web != nil || providerConfig("yandex") != nil, failed, ui}); err != nil {
 		log.Print(err)
 	}
 }
@@ -234,6 +242,10 @@ func randomID() string {
 }
 func (a *auth) start(w http.ResponseWriter, r *http.Request) {
 	name := r.URL.Query().Get("type")
+	if a.web != nil {
+		a.web.start(w, r, name)
+		return
+	}
 	cfg := providerConfig(name)
 	if cfg == nil {
 		uiError(w, r, "Провайдер не настроен", 400)
@@ -348,6 +360,13 @@ func (a *auth) logout(w http.ResponseWriter, r *http.Request) {
 	delete(a.sessions, readCookie(r, "session_id"))
 	delete(a.pending, readCookie(r, "auth_session_id"))
 	a.mu.Unlock()
+	if a.web != nil {
+		if id := webID(r, "session_id"); id != "" && a.web.db.Del(r.Context(), "session:"+id).Err() != nil {
+			w.WriteHeader(503)
+			return
+		}
+		webCookie(w, "auth_session_id", "", -1)
+	}
 	// Plain HTTP is only intended for the standalone loopback version.
 	hostname := r.Host
 	if h, _, err := net.SplitHostPort(hostname); err == nil {
