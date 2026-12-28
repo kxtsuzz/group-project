@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{index .Names .Current}} — TaskCloud</title>
-<link rel="stylesheet" href="/board.css?v=8">
+<link rel="stylesheet" href="/board.css?v=9">
 <header><strong><i></i> TaskCloud</strong>
 <nav aria-label="{{$.UI.T "Проекты"}}">
 <select aria-label="{{$.UI.T "Текущий проект"}}" onchange="location.assign(this.value)">
@@ -30,6 +30,12 @@
 <h3>{{.Title}}</h3>
 {{if .Assignees}}<div class="tags" aria-label="{{$.UI.T "Исполнители"}}">{{range .Assignees}}{{with index $.People .}}<span class="tag person">{{.}}</span>{{end}}{{end}}</div>{{end}}
 {{if .Description}}<p>{{.Description}}</p>{{end}}
+{{if .Files}}{{$taskID:=.ID}}
+<div class="files" aria-label="{{$.UI.T "Вложения"}}">
+{{range .Files}}<a download href="/projects/{{$.Current}}/tasks/{{$taskID}}/files/{{.ID}}" title="{{$.UI.T "Скачать"}} · {{.Name}}">
+<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
+<b>{{.Name}}</b><small>{{.DisplaySize}}</small></a>{{end}}
+</div>{{end}}
 {{if .Labels}}<div class="tags">{{range .Labels}}<span class="tag {{.}}">{{$.UI.T (index labels .)}}</span>{{end}}</div>{{end}}
 {{if .Due}}<time datetime="{{.Due}}" data-done="{{eq $i $.Done}}">{{$.UI.T "Срок"}} — {{.Due}}</time>{{end}}
 {{if $.Rights.Edit}}<form action="/projects/{{$.Current}}/tasks/{{.ID}}/move" method="post">
@@ -40,7 +46,7 @@
 {{if $.Rights.Edit}}<button class="add" onclick="openTask({{$i}})">＋ {{$.UI.T "Добавить задачу"}}</button>{{end}}
 </article>{{end}}
 </div></main>
-<dialog id="task" aria-labelledby="heading"><form action="/projects/{{.Current}}/tasks" method="post">
+<dialog id="task" aria-labelledby="heading"><form action="/projects/{{.Current}}/tasks" method="post" enctype="multipart/form-data">
 <h2 id="heading">{{$.UI.T "Новая задача"}}</h2>
 <label>{{$.UI.T "Название"}}<input autofocus required pattern=".*\S.*" maxlength="120" name="title" placeholder="{{$.UI.T "Например, собрать команду"}}"></label>
 <label>{{$.UI.T "Описание"}}<textarea name="description" rows="4" maxlength="1500"></textarea></label>
@@ -55,6 +61,11 @@
 {{range $key,$label := labels}}
 <label class="tag {{$key}}"><input type="checkbox" name="labels" value="{{$key}}">{{$.UI.T $label}}</label>
 {{end}}</div></fieldset>
+<fieldset><legend>{{$.UI.T "Вложения"}}</legend>
+<div class="files" id="savedFiles"></div>
+<label class="picker">{{$.UI.T "Добавить файлы"}}<input name="files" type="file" multiple></label>
+<small>{{$.UI.T "До 25 МБ за одно сохранение"}}</small>
+<div id="pendingFiles" aria-live="polite"></div></fieldset>
 <footer><button type="button" class="add" onclick="this.closest('dialog').close()">{{$.UI.T "Отмена"}}</button><button type="submit">{{$.UI.T "Создать"}}</button><button class="danger" name="action" value="delete" formnovalidate hidden onclick="return confirm('{{$.UI.T "Удалить задачу без возможности восстановления"}}?')">{{$.UI.T "Удалить"}}</button></footer>
 </form></dialog>
 <dialog id="project" aria-labelledby="project-title"><form action="/projects" method="post">
@@ -93,10 +104,49 @@ function openColumn(id){
  dialog.showModal()
  input.select()
 }
+const uploads=document.querySelector('#task input[type=file]')
+let pending=[]
+function showFiles(){
+ pending=Array.from(uploads.files)
+ const list=document.getElementById('pendingFiles')
+ list.replaceChildren()
+ let total=0
+ Array.from(uploads.files).forEach((file,index)=>{
+   total+=file.size
+   const row=document.createElement('div')
+   const cancel=document.createElement('button')
+   cancel.type='button'
+   cancel.className='add'
+   cancel.textContent='×'
+   cancel.setAttribute('aria-label','{{$.UI.T "Отмена"}} · '+file.name)
+   cancel.onclick=()=>{
+     const left=new DataTransfer()
+     Array.from(uploads.files).forEach((f,i)=>{if(i!==index)left.items.add(f)})
+     uploads.files=left.files
+     showFiles()
+   }
+   row.append(file.name+' · '+(file.size/1048576).toFixed(2)+' MB',cancel)
+   list.append(row)
+ })
+ const msg=total>25*1048576?'{{$.UI.T "Общий размер файлов превышает 25 МБ"}}':''
+ uploads.setCustomValidity(msg)
+ if(msg)list.append(msg)
+}
+uploads.onchange=()=>{
+ const combined=new DataTransfer()
+ for(const f of [...pending,...uploads.files])combined.items.add(f)
+ uploads.files=combined.files
+ showFiles()
+}
 function openTask(index, task){
  const dialog = document.getElementById('task')
  const form = dialog.querySelector('form')
  const base = '/projects/' + {{.Current}} + '/tasks'
+ uploads.value=''
+ showFiles()
+ const saved=document.getElementById('savedFiles')
+ saved.replaceChildren()
+ if(task)document.querySelectorAll('#task-'+task.ID+' .files a').forEach(link=>saved.append(link.cloneNode(true)))
  form.action = task ? base + '/' + task.ID + '/edit' : base
  dialog.querySelector('.danger').hidden = !task
  dialog.querySelector('h2').textContent = task ? '{{$.UI.T "Задача"}} № ' + task.ID : '{{$.UI.T "Новая задача"}}'

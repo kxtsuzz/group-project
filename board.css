@@ -2,6 +2,19 @@
 .tag.person {background:#f0effb;color:#4437a0;overflow-wrap:anywhere;max-width:100%}
 .person input {flex-shrink:0}
 .task .person:before {content:'@';color:#7767cf}
+.files {display:grid;gap:5px;margin-top:8px;max-height:180px;overflow:auto}
+.files:empty {display:none}
+.files a {display:flex;align-items:center;gap:8px;background:#f4f5fb;border-radius:9px;padding:8px 10px;text-decoration:none;font-size:13px;min-width:0}
+.files a:hover {background:#ebe9fc}
+.files svg {width:17px;flex-shrink:0;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.files b {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.files small {margin-left:auto;white-space:nowrap;font-size:12px}
+.picker {position:relative;text-align:center;padding:11px;background:#f6f5ff;color:#5141bf;font-weight:600;cursor:pointer;border:1px dashed #a79deb;border-radius:10px;margin:8px 0 4px}
+.picker:focus-within,.picker:hover {background:#edeaff;outline:1px solid #7970e0}
+.picker input {position:absolute;inset:0;opacity:0;height:100%;margin:0;cursor:pointer}
+#pendingFiles {color:#b31439;font-size:13px}
+#pendingFiles div {display:flex;align-items:center;justify-content:space-between;color:#3b4160;overflow-wrap:anywhere}
+#pendingFiles button {padding:3px 10px;font-size:19px}
 [hidden] {display:none!important}
 .profile {position:relative;margin-left:auto}
 header:has(.profile) nav {margin-left:auto}
