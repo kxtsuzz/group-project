@@ -28,6 +28,13 @@ func (o *webOAuth) session(ctx context.Context, id string) (webSession, error) {
 	if json.Unmarshal([]byte(raw), &s) != nil || s.UserID == "" || s.RefreshToken == "" {
 		return s, redis.Nil
 	}
+	generation, err := o.db.Get(ctx, "generation:"+s.UserID).Result()
+	if err != nil && !errors.Is(err, redis.Nil) {
+		return s, err
+	}
+	if generation != s.Generation {
+		return s, redis.Nil
+	}
 	if time.Now().Unix() < s.Expires {
 		return s, nil
 	}
@@ -77,6 +84,7 @@ func (o *webOAuth) session(ctx context.Context, id string) (webSession, error) {
 		return s, redis.Nil
 	}
 	next.Created = s.Created
+	next.Generation = s.Generation
 	value, _ := json.Marshal(next)
 	n, e := replaceWebSession.Run(ctx, o.db, []string{key}, raw, value).Int()
 	if e != nil {
@@ -98,7 +106,7 @@ func readRotatedSession(raw, subject string) (webSession, error) {
 
 func (a *auth) webRequest(w http.ResponseWriter, r *http.Request) bool {
 	path := r.URL.Path
-	if strings.HasPrefix(path, "/api/") || strings.HasPrefix(path, "/pg/") || path == "/board.css" || path == "/login/callback" || path == "/logout" {
+	if strings.HasPrefix(path, "/api/") || strings.HasPrefix(path, "/pg/") || path == "/board.css" || path == "/login/callback" || path == "/logout" || path == "/logout/all" {
 		return true
 	}
 	public := path == "/login" || path == "/auth/login" || strings.HasPrefix(path, "/join/")

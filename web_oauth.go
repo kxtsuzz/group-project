@@ -27,6 +27,7 @@ type webOAuth struct {
 }
 type loginAttempt struct{ State, Verifier, Provider string }
 type webSession struct {
+	Generation string `json:"generation,omitempty"`
 	authsessions.Pair
 	UserID  string `json:"user_id"`
 	Scope   string `json:"scope"`
@@ -147,7 +148,7 @@ func (o *webOAuth) tokens(ctx context.Context, form url.Values) (webSession, err
 	if e != nil || claims.Subject == "" || claims.ClientID != o.id || claims.Scope != token.Scope {
 		return s, authsessions.ErrInvalidInput
 	}
-	return webSession{token.Pair, claims.Subject, token.Scope, now.Unix(), claims.ExpiresAt}, nil
+	return webSession{Pair: token.Pair, UserID: claims.Subject, Scope: token.Scope, Created: now.Unix(), Expires: claims.ExpiresAt}, nil
 }
 
 func (a *auth) webCallback(w http.ResponseWriter, r *http.Request) {
@@ -198,15 +199,28 @@ func (a *auth) webCallback(w http.ResponseWriter, r *http.Request) {
 		fail(403, "Доступ закрыт.")
 		return
 	}
+	if !o.saveSession(w, r, s) {
+		fail(503, "Не удалось сохранить сессию.")
+		return
+	}
+	http.Redirect(w, r, "/home", 302)
+}
+
+func (o *webOAuth) saveSession(w http.ResponseWriter, r *http.Request, s webSession) bool {
+	ctx := r.Context()
+	version, err := o.db.Get(ctx, "generation:"+s.UserID).Result()
+	if err != nil && !errors.Is(err, redis.Nil) {
+		return false
+	}
+	s.Generation = version
 	sid := randomID()
 	encoded, _ := json.Marshal(s)
 	if !o.db.SetNX(ctx, "session:"+sid, encoded, authsessions.RefreshTTL).Val() {
-		fail(503, "Не удалось сохранить сессию.")
-		return
+		return false
 	}
 	if old := webID(r, "session_id"); old != "" {
 		o.db.Del(ctx, "session:"+old)
 	}
 	webCookie(w, "session_id", sid, 0)
-	http.Redirect(w, r, "/home", 302)
+	return true
 }

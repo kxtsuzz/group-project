@@ -25,6 +25,7 @@ type profileUI struct {
 	HasPhoto                       bool
 }
 
+func (profileUI) ServerLogin() bool { _, ok := os.LookupEnv("TASKCLOUD_WEB_REDIS_URL"); return ok }
 func (s *Workspace) ui() profileUI {
 	first, _ := utf8.DecodeRuneInString(s.account)
 	return profileUI{s.prefs.Language, s.account, strings.ToUpper(string(first)), s.user(), len(s.prefs.Photo) > 0}

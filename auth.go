@@ -76,6 +76,7 @@ func newAuth() *auth {
 	http.HandleFunc("GET /auth/login", a.showLogin)
 	if _, enabled := os.LookupEnv("TASKCLOUD_WEB_REDIS_URL"); enabled {
 		http.HandleFunc("GET /login/callback", a.webCallback)
+		http.HandleFunc("/logout/all", a.logout)
 	} else {
 		http.HandleFunc("GET /oauth2/callback/{provider}", a.callback)
 	}
@@ -355,6 +356,9 @@ func (a *auth) logout(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Allow", "POST")
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
+	}
+	if a.web != nil && r.URL.Path == "/logout/all" {
+		a.web.revokeAll(r)
 	}
 	a.mu.Lock()
 	delete(a.sessions, readCookie(r, "session_id"))
