@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{index .Names .Current}} — TaskCloud</title>
-<link rel="stylesheet" href="/board.css?v=9">
+<link rel="stylesheet" href="/board.css?v=10">
 <header><strong><i></i> TaskCloud</strong>
 <nav aria-label="{{$.UI.T "Проекты"}}">
 <select aria-label="{{$.UI.T "Текущий проект"}}" onchange="location.assign(this.value)">
@@ -18,6 +18,10 @@
 <div>{{if .UI.Account}}<small>{{$.UI.T .Rights.Role}}</small>{{end}}
 {{if .Rights.Manage}}<button class="add" onclick="openColumn()">＋ {{$.UI.T "Колонка"}}</button>{{end}}
 {{if .Rights.Edit}}<button onclick="openTask({{index .Order 0}})">＋ {{$.UI.T "Новая задача"}}</button>{{end}}</div></section>
+{{if or .Description .Rights.Manage}}<div class="project-summary">
+{{if .Description}}<div><h2>{{$.UI.T "Описание проекта"}}</h2><p>{{.Description}}</p></div>{{end}}
+{{if .Rights.Manage}}<button type="button" class="add" onclick="openProjectDescription()">{{if .Description}}{{$.UI.T "Изменить описание"}}{{else}}{{$.UI.T "Добавить описание"}}{{end}}</button>{{end}}
+</div>{{end}}
 <div class="board">
 {{range $i := .Order}}
 {{$name := index $.Columns $i}}
@@ -72,8 +76,16 @@
 <h2 id="project-title">{{$.UI.T "Новый проект"}}</h2>
 <label>{{$.UI.T "Название проекта"}}<input autofocus required pattern=".*\S.*" maxlength="70" name="name" placeholder="{{$.UI.T "Например, Учёба"}}"></label>
 <small>{{$.UI.T "Если такое название уже есть, откроется существующий проект"}}.</small>
+<label>{{$.UI.T "Описание проекта"}}<textarea name="description" rows="3" data-project-description aria-describedby="new-project-description-hint"></textarea></label>
+<small id="new-project-description-hint">{{$.UI.T "Необязательно, до 1000 символов"}}</small>
 <footer><button type="button" class="add" onclick="this.closest('dialog').close()">{{$.UI.T "Отмена"}}</button><button>{{$.UI.T "Создать"}}</button></footer>
 </form></dialog>
+{{if .Rights.Manage}}<dialog id="edit-project-description" aria-labelledby="edit-description-heading"><form action="/projects/{{.Current}}/description" method="post">
+<h2 id="edit-description-heading">{{$.UI.T "Описание проекта"}}</h2>
+<label>{{$.UI.T "Описание"}}<textarea autofocus name="description" rows="5" data-project-description aria-describedby="edit-project-description-hint">{{.Description}}</textarea></label>
+<small id="edit-project-description-hint">{{$.UI.T "Необязательно, до 1000 символов"}}</small>
+<footer><button type="button" class="add" onclick="this.closest('dialog').close()">{{$.UI.T "Отмена"}}</button><button type="submit">{{$.UI.T "Сохранить"}}</button></footer>
+</form></dialog>{{end}}
 <dialog id="column" aria-labelledby="column-heading"><form action="/projects/{{.Current}}/columns" method="post">
 <h2 id="column-heading">{{$.UI.T "Новая колонка"}}</h2>
 <input type="hidden" name="id">
@@ -82,6 +94,19 @@
 <footer><button type="button" class="add" onclick="this.closest('dialog').close()">{{$.UI.T "Отмена"}}</button><button type="submit">{{$.UI.T "Сохранить"}}</button><button class="danger" name="action" value="delete" formnovalidate hidden onclick="return confirm('{{$.UI.T "Удалить пустую колонку? Последняя колонка будет считаться завершённой"}}.')">{{$.UI.T "Удалить"}}</button></footer>
 </form></dialog>
 <script>
+function validateProjectDescription(field) {
+ field.setCustomValidity(Array.from(field.value.trim()).length > 1000 ? '{{$.UI.T "Описание проекта должно содержать не более 1000 символов"}}' : '')
+}
+for (const field of document.querySelectorAll('textarea[data-project-description]')) {
+ field.addEventListener('input', () => validateProjectDescription(field))
+}
+function openProjectDescription() {
+ const dialog = document.getElementById('edit-project-description')
+ const form = dialog.querySelector('form')
+ form.reset()
+ validateProjectDescription(form.elements.description)
+ dialog.showModal()
+}
 function openColumn(id){
  const dialog = document.getElementById('column')
  const input = dialog.querySelector('[name=name]')

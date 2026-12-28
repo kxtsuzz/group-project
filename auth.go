@@ -19,9 +19,6 @@ import (
 	"time"
 )
 
-const host = "127.0.0.1:8787"
-const baseURL = "http://" + host
-
 type pendingLogin struct {
 	provider, state, verifier string
 	expires                   time.Time

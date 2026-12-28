@@ -41,10 +41,11 @@ var page = templates("board.html", template.FuncMap{
 })
 
 type Board struct {
-	columns []string
-	name    string
-	path    string
-	tasks   []Task
+	description string
+	columns     []string
+	name        string
+	path        string
+	tasks       []Task
 }
 
 type Workspace struct {
@@ -64,9 +65,11 @@ func (s *Workspace) names() []string {
 }
 
 func (s *Workspace) create(w http.ResponseWriter, r *http.Request) {
-	r.Body = http.MaxBytesReader(w, r.Body, 4096)
-	name := strings.TrimSpace(r.PostFormValue("name"))
-	if name == "" || utf8.RuneCountInString(name) > 70 {
+	if !parseProjectForm(w, r) {
+		return
+	}
+	name := strings.TrimSpace(r.PostForm.Get("name"))
+	if !utf8.ValidString(name) || name == "" || utf8.RuneCountInString(name) > 70 {
 		uiError(w, r, "Введи название от 1 до 70 символов", 400)
 		return
 	}
@@ -79,13 +82,21 @@ func (s *Workspace) create(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	d, ok := checkDescription(w, r, false)
+	if !ok {
+		return
+	}
+	board := s.newBoard(name, len(names))
+	if !board.saveDescription(w, r, d) {
+		return
+	}
 	id := strconv.Itoa(len(names))
 	if err := save(s.dir+"projects.json", append(names, name)); err != nil {
 		log.Print(err)
 		uiError(w, r, "Не удалось сохранить проект", 500)
 		return
 	}
-	s.boards = append(s.boards, s.newBoard(name, len(names)))
+	s.boards = append(s.boards, board)
 	http.Redirect(w, r, "/projects/"+id, 303)
 }
 
@@ -101,6 +112,14 @@ func (s *Workspace) handle(w http.ResponseWriter, r *http.Request, i int, ui pro
 	b := s.boards[i]
 	if r.Method == "POST" {
 		defer s.mu.Unlock()
+		if strings.HasSuffix(r.URL.Path, "/description") {
+			if !rights.Manage {
+				uiError(w, r, "Недостаточно прав для изменения проекта", http.StatusForbidden)
+				return
+			}
+			b.changeDescription(w, r)
+			return
+		}
 		if strings.HasSuffix(r.URL.Path, "/columns") {
 			b.changeColumn(w, r)
 			return
@@ -108,6 +127,7 @@ func (s *Workspace) handle(w http.ResponseWriter, r *http.Request, i int, ui pro
 		b.change(w, r, people)
 		return
 	}
+	description := b.description
 	columns := b.columns
 	tasks := append([]Task(nil), b.tasks...)
 	s.mu.Unlock()
@@ -131,17 +151,18 @@ func (s *Workspace) handle(w http.ResponseWriter, r *http.Request, i int, ui pro
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	if err := page.Execute(w, struct {
-		Columns []string
-		Groups  [][]Task
-		Total   int
-		Names   map[string]string
-		Current string
-		Order   []int
-		Done    int
-		UI      profileUI
-		Rights  access
-		People  map[string]string
-	}{columns, groups, total, names, r.PathValue("project"), order, order[len(order)-1], ui, rights, people}); err != nil {
+		Columns     []string
+		Groups      [][]Task
+		Total       int
+		Names       map[string]string
+		Current     string
+		Order       []int
+		Done        int
+		UI          profileUI
+		Rights      access
+		People      map[string]string
+		Description string
+	}{columns, groups, total, names, r.PathValue("project"), order, order[len(order)-1], ui, rights, people, description}); err != nil {
 		log.Print(err)
 	}
 }
@@ -319,6 +340,9 @@ func loadWorkspace(dir, account string) (*Workspace, error) {
 	}
 	for i, name := range names {
 		b := s.newBoard(name, i)
+		if err := b.loadDescription(); err != nil {
+			return nil, err
+		}
 		if raw, err := os.ReadFile(b.path + ".columns.json"); err == nil {
 			if json.Unmarshal(raw, &b.columns) != nil || len(b.columns) <= doneID || strings.Join(b.columns, "") == "" {
 				return nil, errors.New("Проверьте колонки доски")
@@ -353,11 +377,12 @@ func main() {
 	http.HandleFunc("GET /projects/{project}", a.board)
 	http.HandleFunc("POST /projects", a.board)
 	http.HandleFunc("POST /projects/{project}/columns", a.board)
+	http.HandleFunc("POST /projects/{project}/description", a.board)
 	http.HandleFunc("GET /board.css", func(w http.ResponseWriter, r *http.Request) { http.ServeFile(w, r, "board.css") })
 	http.HandleFunc("POST /projects/{project}/tasks", a.board)
 	http.HandleFunc("GET /projects/{project}/tasks/{id}/files/{file}", a.download)
 	http.HandleFunc("POST /projects/{project}/tasks/{id}/edit", a.board)
 	http.HandleFunc("POST /projects/{project}/tasks/{id}/move", a.board)
-	log.Println("http://127.0.0.1:8787")
-	log.Fatal(http.ListenAndServe("127.0.0.1:8787", http.NewCrossOriginProtection().Handler(http.HandlerFunc(a.serve))))
+	log.Println(baseURL)
+	log.Fatal(http.ListenAndServe(host, http.NewCrossOriginProtection().Handler(http.HandlerFunc(a.serve))))
 }

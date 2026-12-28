@@ -16,6 +16,12 @@ func (ui profileUI) Column(id int, name string) string {
 }
 
 var english = map[string]string{
+	"Описание проекта":                "Project description",
+	"Изменить описание":               "Edit description",
+	"Добавить описание":               "Add description",
+	"Необязательно, до 1000 символов": "Optional, up to 1000 characters",
+	"Описание проекта должно содержать не более 1000 символов": "Project description must be 1000 characters or fewer",
+	"Не удалось сохранить описание проекта":                    "Could not save the project description",
 	"Вложения":                    "Attachments",
 	"Добавить файлы":              "Add files",
 	"До 25 МБ за одно сохранение": "Up to 25 MB per save",

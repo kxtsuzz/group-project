@@ -1,3 +1,7 @@
+.project-summary {display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:12px;margin:0 0 20px}
+.project-summary>div {flex:1 1 22rem;min-width:0}
+.project-summary h2 {margin:0 0 4px;font-size:14px}
+.project-summary p {white-space:pre-wrap;overflow-wrap:anywhere;margin:0;line-height:1.5}
 .people {max-height:132px;overflow:auto}
 .tag.person {background:#f0effb;color:#4437a0;overflow-wrap:anywhere;max-width:100%}
 .person input {flex-shrink:0}
