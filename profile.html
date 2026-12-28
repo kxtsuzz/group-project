@@ -5,6 +5,7 @@
 <summary aria-label="{{$.T "Меню профиля"}}">{{template "portrait" .}}<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></summary>
 <div class="dropdown">
 <b>{{.Account}}</b>
+{{if .ServerLogin}}<form method="get" action="/login/device"><button style="color:#4437a0"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M6 10h2m3 0h2m3 0h2M8 14h8"/></svg>{{$.T "Ввести код устройства"}}</button></form>{{end}}
 <button type="button" id="preferences"><svg viewBox="0 0 24 24"><path d="M3 7h6m4 0h8M3 17h11m4 0h3"/><circle cx="11" cy="7" r="2"/><circle cx="16" cy="17" r="2"/></svg>{{$.T "Настройки"}}</button>
 <form method="post" action="/logout"><button><svg viewBox="0 0 24 24"><path d="M11 4H4v16h7m-1-8h11m-4-4 4 4-4 4"/></svg>{{$.T "Выйти"}}</button></form>
 {{if .ServerLogin}}<form method="post" action="/logout/all" onsubmit="return confirm(this.dataset.question)" data-question="{{$.T "Завершить все сеансы этого аккаунта?"}}"><button><svg viewBox="0 0 24 24"><rect x="2" y="4" width="15" height="12" rx="2"/><path d="M5 20h7"/><rect x="14" y="9" width="8" height="12" rx="1" fill="white"/></svg>{{$.T "Выйти на всех устройствах"}}</button></form>{{end}}
