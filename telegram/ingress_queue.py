@@ -56,6 +56,7 @@ class Queue:
             raise ValueError("missing command")
         cmd=words[0]
         needed={"/start":0,"/help":0,"/projects":0,"/boards":1,"/tasks":2,"/task":3,"/move":4,"/create":4}
+        needed.update({"/login":0,"/logout":0,"/status":0})
         if cmd not in needed or len(words)!=needed[cmd]+1 or (desc and cmd!="/create"):
             raise ValueError("unsupported command")
         fields={"op":cmd}
