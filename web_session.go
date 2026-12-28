@@ -106,6 +106,9 @@ func readRotatedSession(raw, subject string) (webSession, error) {
 
 func (a *auth) webRequest(w http.ResponseWriter, r *http.Request) bool {
 	path := r.URL.Path
+	if path == "/login/code/poll" {
+		return true
+	}
 	if strings.HasPrefix(path, "/api/") || strings.HasPrefix(path, "/pg/") || path == "/board.css" || path == "/login/callback" || path == "/logout" || path == "/logout/all" {
 		return true
 	}

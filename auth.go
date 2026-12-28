@@ -77,6 +77,10 @@ func newAuth() *auth {
 	if _, enabled := os.LookupEnv("TASKCLOUD_WEB_REDIS_URL"); enabled {
 		http.HandleFunc("GET /login/callback", a.webCallback)
 		http.HandleFunc("/logout/all", a.logout)
+		http.HandleFunc("GET /login/code/poll", a.webPoll)
+		http.HandleFunc("GET /login/device", a.deviceForm)
+		http.HandleFunc("POST /login/device", a.deviceForm)
+		http.HandleFunc("POST /login/device/confirm", a.deviceForm)
 	} else {
 		http.HandleFunc("GET /oauth2/callback/{provider}", a.callback)
 	}
@@ -214,6 +218,10 @@ func (a *auth) showLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.URL.RawQuery != "" {
 		q, err := url.ParseQuery(r.URL.RawQuery)
+		if a.web != nil && err == nil && len(q) == 1 && len(q["type"]) == 1 && q.Get("type") == "code" {
+			a.startDevice(w, r)
+			return
+		}
 		if err == nil && len(q) == 1 && len(q["type"]) == 1 && (q.Get("type") == "github" || q.Get("type") == "yandex") {
 			a.start(w, r)
 			return

@@ -116,6 +116,12 @@ func (o *webOAuth) tokens(ctx context.Context, form url.Values) (webSession, err
 		return s, errors.New("authorization service unavailable")
 	}
 	if res.StatusCode != 200 {
+		if form.Get("grant_type") == deviceGrant && res.StatusCode == 400 {
+			var problem struct{ Error string }
+			if json.NewDecoder(io.LimitReader(res.Body, 4096)).Decode(&problem) == nil {
+				return s, deviceError(problem.Error)
+			}
+		}
 		return s, authsessions.ErrInvalidGrant
 	}
 	var token struct {

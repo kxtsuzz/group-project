@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="{{if .English}}en{{else}}ru{{end}}">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TaskCloud · {{if .English}}Device sign-in{{else}}Вход по коду{{end}}</title>
+<link rel="stylesheet" href="/board.css?v=7">
+<style>
+main.device{box-sizing:border-box;width:min(460px,94%);margin:clamp(24px,8vh,96px) auto;padding:clamp(20px,5vw,36px);background:white;border:1px solid #e7e6f4;border-radius:22px;box-shadow:0 12px 40px #3630770c;overflow-wrap:anywhere}
+.device h1{font-size:25px;line-height:1.2;margin:0 0 16px}
+.device p{line-height:1.55;color:#555975}
+.device .digits{font:700 clamp(21px,6vw,32px) monospace;letter-spacing:.1em;display:block;text-align:center;padding:18px 4px;margin:18px 0;background:#f3f1ff;color:#4834bc;border-radius:12px;width:100%;box-sizing:border-box}
+.device button{width:100%;margin-bottom:12px}
+.device .secondary{background:#eeecf9;color:#3b375e}
+.device a{display:inline-block;margin-top:12px}
+.device [role=alert]{color:#a02244}
+.device small{display:block;color:#716b87;line-height:1.5}
+</style>
+<header><strong><i></i> TaskCloud</strong></header>
+<main class="device">
+{{if eq .Stage "waiting"}}
+<h1>{{if .English}}Sign in with a code{{else}}Вход по коду{{end}}</h1>
+<p>{{if .English}}In a window where you're already signed in, open the profile menu and choose “Enter a device code”.{{else}}В окне, где ты уже вошёл в TaskCloud, открой меню профиля и выбери «Ввести код устройства».{{end}}</p>
+<strong class="digits">{{.Code}}</strong>
+<small>{{if .English}}Valid for 5 minutes. Never share this code.{{else}}Код действует 5 минут. Никому его не сообщай.{{end}}</small>
+<p role="status" id="status">{{if .English}}Waiting for approval…{{else}}Ожидаем подтверждения…{{end}}</p>
+<a href="/login">{{if .English}}Back to sign-in{{else}}Вернуться ко входу{{end}}</a>
+<script>
+const en=document.documentElement.lang==='en', label=document.querySelector('#status');
+let delay=5200;
+async function poll(){
+ try{
+  const response=await fetch('/login/code/poll',{cache:'no-store'});
+  if(response.status===401||response.status===400){location.replace('/login');return}
+  if(!response.ok)throw Error();
+  const data=await response.json();
+  if(data.status==='success'){location.replace('/home');return}
+  if(data.status==='denied'||data.status==='expired'){
+   label.textContent=data.status==='denied'?(en?'Sign-in denied':'Вход отклонён'):(en?'Code expired':'Срок действия кода истёк');
+   setTimeout(()=>location.replace('/login'),2500);return
+  }
+  if(data.status==='slow_down')delay+=5000;
+  setTimeout(poll,delay)
+ }catch{label.textContent=en?'Connection lost. Start again.':'Связь прервалась. Начни вход заново.'}
+}
+setTimeout(poll,delay)
+</script>
+{{else if eq .Stage "input"}}
+<h1>{{if .English}}Enter a device code{{else}}Ввести код устройства{{end}}</h1>
+<p>{{if .English}}Use the code displayed in the new window. Only enter codes you requested yourself.{{else}}Введи код из нового окна TaskCloud. Используй только код, который запросил сам.{{end}}</p>
+<form action="/login/device" method="post">
+<input class="digits" name="user_code" aria-label="{{if .English}}Device code{{else}}Код устройства{{end}}" placeholder="XXXX-XXXX" maxlength="9" autocomplete="off" autocapitalize="characters" spellcheck="false" autofocus required>
+{{if .Message}}<p role="alert">{{if .English}}Invalid or expired code. Check it or request another one.{{else}}Код неверный или устарел. Проверь его или запроси новый.{{end}}</p>{{end}}
+<button>{{if .English}}Continue{{else}}Продолжить{{end}}</button>
+</form>
+{{else if eq .Stage "pending"}}
+<h1>{{if .English}}Allow sign-in?{{else}}Разрешить вход?{{end}}</h1>
+<p>{{.Details.ClientName}}</p><strong class="digits">{{.Code}}</strong>
+<p>{{if .English}}Only approve if you see this code on your own device.{{else}}Подтверди, только если видишь этот код на своём устройстве.{{end}}</p>
+<small>{{.Details.Resource}} · {{.Details.Scope}}</small>
+<form action="/login/device/confirm" method="post" style="margin-top:20px">
+<input type="hidden" name="user_code" value="{{.Code}}">
+<button name="action" value="approve">{{if .English}}Allow sign-in{{else}}Разрешить вход{{end}}</button>
+<button class="secondary" name="action" value="deny">{{if .English}}Deny{{else}}Отклонить{{end}}</button>
+</form>
+{{else if or (eq .Stage "approved") (eq .Stage "already_approved")}}
+<h1>{{if .English}}Sign-in approved{{else}}Вход подтверждён{{end}}</h1>
+<p>{{if .English}}Return to the window with the code.{{else}}Вернись в окно с кодом. Доска откроется автоматически.{{end}}</p>
+{{else if or (eq .Stage "denied") (eq .Stage "already_denied")}}
+<h1>{{if .English}}Sign-in denied{{else}}Вход отклонён{{end}}</h1>
+{{else}}
+<h1>{{if .English}}Sign-in unavailable{{else}}Вход временно недоступен{{end}}</h1>
+<a href="/login">{{if .English}}Back to sign-in{{else}}Вернуться ко входу{{end}}</a>
+{{end}}
+{{if and (ne .Stage "waiting") (ne .Stage "error")}}<a href="/home">{{if .English}}Back to board{{else}}Вернуться к доске{{end}}</a>{{end}}
+</main></html>
