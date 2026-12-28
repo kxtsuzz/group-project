@@ -1,4 +1,5 @@
 import tempfile
+import json
 import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -66,3 +67,55 @@ class MenuTest(unittest.TestCase):
         key = self.button("Команда")
         self.queue.now = lambda: 10**12
         self.assertIn("устарело", self.submit(key))
+
+    def select_board(self, command):
+        self.submit(command)
+        self.click("Команда")
+        self.click("Разработка")
+
+    def test_create_and_cancel(self):
+        self.select_board("/create")
+        self.click("Готово")
+        self.click("Отмена")
+        self.click("Создать задачу")
+        self.click("Готово")
+        with patch("update_adapter.request_json", return_value={"id":25}) as create:
+            self.submit("Заполнить отчёт\nПроверить срок")
+            self.assertIn("№25 создана", self.result[0])
+            self.assertEqual(create.call_args.args[2],f"/{self.pid}/boards/0/tasks")
+            self.assertEqual(json.loads(create.call_args.args[3]),
+                             {"column":3,"title":"Заполнить отчёт","description":"Проверить срок"})
+            self.submit("случайный текст")
+            self.assertEqual(create.call_count,1)
+
+    def test_move(self):
+        self.select_board("/move")
+        self.api.return_value={"column":0,"title":"Задача 1"}
+        self.click("Задача 1")
+        self.detail.return_value=["Карточка №1 в колонке 3: Задача 1"]
+        key=self.button("Готово")
+        self.submit(key)
+        self.assertIn("Готово", self.result[0])
+        self.assertEqual(self.detail.call_args.args[0],["/move",self.pid,"0","1","3"])
+        self.assertIn("устарело",self.submit(key))
+        self.assertEqual(self.detail.call_count,1)
+
+    def test_observer_and_commands(self):
+        self.project["role"]="Наблюдатель"
+        self.detail.return_value=["№1: Тест\nКолонка: 0\nОписание: тест"]
+        for cmd in ("/boards","/tasks","/task","/projects"):
+            self.select_board(cmd)
+            self.assertNotIn("Создать",str(self.result))
+            self.click("Задача 1")
+            self.assertNotIn("Перенести",str(self.result))
+            self.assertIn("Колонка: В работе",self.result[0])
+        self.select_board("/create")
+        self.assertIn("Нет прав",self.result[0])
+
+    def test_login_and_help(self):
+        self.login.session.return_value={}
+        self.login.begin.return_value="code"
+        self.submit("/help")
+        self.assertEqual(self.click("Привязать аккаунт"),"code")
+        self.assertEqual(self.submit("/login"),"code")
+        self.assertIn("привяжи",self.submit("/status")[0])

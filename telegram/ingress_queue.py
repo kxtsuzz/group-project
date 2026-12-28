@@ -40,6 +40,22 @@ class Queue:
 
     def enqueue_button(self, uid, actor, data):
         return self._enqueue(uid, actor, json.dumps({"op":"/button","button":data}))
+
+    def enqueue_title(self, uid, actor, text):
+        with closing(self.open()) as db:
+            # A redelivery can arrive after the draft has already been consumed.
+            if db.execute("SELECT 1 FROM incoming WHERE ns=? AND uid=? AND actor=?",
+                          (self.ns, uid, actor)).fetchone():
+                return True
+            row = db.execute("SELECT choices FROM menus WHERE ns=? AND actor=? AND expires>?",
+                             (self.ns, actor, self.now())).fetchone()
+        if not row:
+            return False
+        key = json.loads(row[0]).get("draft")
+        if not key:
+            return False
+        self._enqueue(uid, actor, json.dumps({"op":"/title","button":key,"draft_text":text}))
+        return True
     def open(self):
         db=sqlite3.connect(self.path,timeout=8,isolation_level=None)
         db.execute("PRAGMA synchronous=FULL")
@@ -94,7 +110,7 @@ class Queue:
         parts=[p["op"]]+[p[k] for k in ("project","board","task","column","title") if k in p]
         text=" ".join(parts)
         if p.get("description"): text+="\n"+p["description"]
-        return {"update_id":j.update_id,"button":p.get("button"),"message":{"chat":{"type":"private","id":j.actor},"from":{"id":j.actor},"text":text}}
+        return {"update_id":j.update_id,"button":p.get("button"),"draft_text":p.get("draft_text"),"message":{"chat":{"type":"private","id":j.actor},"from":{"id":j.actor},"text":text}}
 
     def enqueue(self,update_id,actor):
         return self._enqueue(update_id,actor,None)

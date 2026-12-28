@@ -86,6 +86,10 @@ def accept(queue, event):
             or "forward_origin" in msg or msg.get("via_bot")):
         return
     try:
+        text = msg.get("text")
+        if (isinstance(text, str) and 0 < len(text) <= 2200 and not text.lstrip().startswith("/")
+                and queue.enqueue_title(event["update_id"], actor, text)):
+            return
         queue.enqueue_update(event)
     except ValueError:
         # Do not log or persist arbitrary messages, including pasted credentials.

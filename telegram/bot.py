@@ -1,6 +1,5 @@
 """Run one Telegram long poller with a durable inbox and a private login store."""
 import os
-import sqlite3
 import sys
 import threading
 import time
@@ -45,6 +44,16 @@ def reply(job, event, login, queue):
             clear(queue, actor)
             return [login.begin(actor)]
         if session:
+            if action[0]=="create" and event.get("draft_text"):
+                title,_,description=event["draft_text"].partition("\n")
+                if not 1<=len(title.strip())<=120 or len(description.strip())>1500:
+                    return ["Название должно содержать от 1 до 120 символов, описание — до 1500. Попробуй ещё раз."]
+                _,pid,bid,col=action
+                event["message"]["text"]=f"/create {pid} {bid} {col} {title.strip()}\n{description}"
+                result=handle_update(event,login.origin,login.session,queue.path,queue.namespace)
+                return render(queue,actor,subject,result[0],[[("К задачам",["tasks",pid,bid,0])]])
+            if action[0]=="commit" and not queue.mark(job,"manual"):
+                return []
             return navigate(queue, actor, session, login.origin, action)
     if not session:
         hint = HELP if text in ("/start", "/help") else "Для доступа к доскам привяжи аккаунт TaskCloud."
@@ -53,7 +62,8 @@ def reply(job, event, login, queue):
         hint = "Аккаунт TaskCloud подключён." if text == "/status" else HELP
         return render(queue, actor, subject, hint, [[("Мои проекты", ["projects", 0])]])
     if text in ("/projects", "/boards", "/tasks", "/task", "/create", "/move"):
-        return navigate(queue, actor, session, login.origin, ["projects", 0])
+        mode = "projects:"+text[1:] if text in ("/create","/move") else "projects"
+        return navigate(queue, actor, session, login.origin, [mode, 0])
     return handle_update(event, login.origin, login.session, queue.path, queue.namespace)
 
 
@@ -106,9 +116,16 @@ def work(bot, queue, login):
 def main():
     directory = Path(os.environ["TASKCLOUD_TG_DIR"])
     bot = Telegram(os.environ.pop("TASKCLOUD_BOT_TOKEN"))
-    me = bot.call("getMe")
-    if bot.call("getWebhookInfo")["url"]:
-        raise RuntimeError("Webhook configured")
+    for attempt in range(3):
+        try:
+            me = bot.call("getMe")
+            if bot.call("getWebhookInfo")["url"]:
+                raise RuntimeError("Webhook configured")
+            break
+        except TransportError as exc:
+            if attempt == 2 or exc.status != "network":
+                raise
+            time.sleep(2)
     namespace = "telegram-" + str(me["id"])
     queue = Queue(directory / (namespace + ".sqlite"), namespace)
     login = Login(queue.path, namespace, os.environ["TASKCLOUD_TG_ORIGIN"],

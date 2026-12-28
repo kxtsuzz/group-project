@@ -32,3 +32,18 @@ class TransportTest(unittest.TestCase):
         with self.assertRaises(TransportError) as caught:
             tg.send(18, "test")
         self.assertNotIn(token, str(caught.exception))
+
+    def test_keyboard_and_callback(self):
+        tg = Telegram("123456:" + "x" * 36)
+        key = "nav:" + "a" * 16
+        rows = [[{"text": "Проекты", "callback_data": key}]]
+        tg.call = Mock()
+        tg.send(18, "TaskCloud", rows)
+        self.assertEqual(tg.call.call_args.kwargs["reply_markup"]["inline_keyboard"], rows)
+        q = Mock()
+        cb = {"from":{"id":17},"message":{"chat":{"type":"private","id":18}},"data":key}
+        accept(q, {"callback_query":cb,"update_id":4})
+        q.enqueue_button.assert_not_called()
+        cb["from"]["id"]=18
+        accept(q, {"callback_query":cb,"update_id":5})
+        q.enqueue_button.assert_called_once_with(5,18,key)
