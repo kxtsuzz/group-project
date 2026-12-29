@@ -516,11 +516,20 @@ func main() {
 	http.HandleFunc("POST /projects/{project}/tasks/{id}/edit", a.board)
 	http.HandleFunc("POST /projects/{project}/tasks/{id}/move", a.board)
 	log.Println(baseURL)
-	log.Fatal(http.ListenAndServe(host, http.NewCrossOriginProtection().Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := http.NewCrossOriginProtection().Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if work == nil {
 			a.serve(w, r)
 		} else {
 			work.serve(a, w, r)
 		}
-	}))))
+	}))
+	if os.Getenv("TASKCLOUD_TUNNEL") == "1" {
+		if a.web == nil || work == nil || host != "127.0.0.1:18785" {
+			log.Fatal("invalid tunnel configuration")
+		}
+		a.web.client.Transport = tunnelAuthTransport{a.web.issuer}
+		handler = tunnelHandler(a.web.issuer, handler)
+	}
+	server := &http.Server{Addr: host, Handler: handler, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 90 * time.Second, WriteTimeout: 120 * time.Second, IdleTimeout: 60 * time.Second}
+	log.Fatal(server.ListenAndServe())
 }
