@@ -1,5 +1,5 @@
 #requires -Version 7.4
-param([Parameter(Mandatory)][ValidatePattern('^https://[a-z0-9-]+\.app\.lhr\.life$')][string]$Origin)
+param([Parameter(Mandatory)][ValidatePattern('^https://[a-z0-9-]+\.(app\.lhr\.life|ngrok-free\.(app|dev))$')][string]$Origin)
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 $d=(Resolve-Path ../local-https).Path
